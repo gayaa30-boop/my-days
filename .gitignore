@@ -1,0 +1,15 @@
+build/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+password.txt
+*signing-backup*
+
+.gradle/
+local.properties
+secrets.properties
+*.pem
+*.key
+*.env

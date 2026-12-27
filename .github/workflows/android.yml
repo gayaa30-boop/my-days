@@ -1,0 +1,63 @@
+name: My Days Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main']
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test logic
+        run: node test-logic.cjs
+      - name: Build APK with Google Maps key
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          set -eu
+          if [ -z "$MAPS_API_KEY" ]; then
+            echo "MAPS_API_KEY secret is missing."
+            exit 1
+          fi
+          gradle --no-daemon --console=plain assembleRelease
+      - name: Verify and encrypt APK for private delivery
+        env:
+          KEYSTORE_B64: ${{ secrets.DIARY_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.DIARY_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          apk=$(find build/outputs/apk/release -name '*-unsigned.apk' -print -quit)
+          test -n "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/diary.p12"
+            printf '%s' "$KEY_PASSWORD" > "$RUNNER_TEMP/diary-password.txt"
+            trap 'rm -f "$RUNNER_TEMP/diary.p12" "$RUNNER_TEMP/diary-password.txt"' EXIT
+            "$tools/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/diary.p12" --ks-pass "file:$RUNNER_TEMP/diary-password.txt" --ks-key-alias diarylife --out "$RUNNER_TEMP/my-days.apk" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/my-days.apk" | grep -F '8732e47019ffffd970ab40e01c8db907f3cab653675e721ad75b05a84c4b11a1'
+            apk="$RUNNER_TEMP/my-days.apk"
+          else
+            echo 'Signing secrets are not configured; the private recipient will sign locally.'
+          fi
+          mkdir -p encrypted-output
+          openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER -out encrypted-output/my-days.apk.cms ci-artifact-recipient.crt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-days-private-apk
+          path: encrypted-output/my-days.apk.cms
+          retention-days: 3
