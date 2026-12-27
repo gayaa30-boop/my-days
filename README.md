@@ -1,5 +1,5 @@
-# My Days (나의하루) v0.2.1
-- 패키지: kr.ds.diarylife / versionCode 12 / minSdk 26 / targetSdk 35
+# My Days (나의하루) v0.2.2
+- 패키지: kr.ds.diarylife / versionCode 13 / minSdk 26 / targetSdk 35
 - 기존 v0.1.3 데이터 구조(entries.json, media), NAS 설정 및 원본 서명 유지.
 - Journey ZIP 가져오기: 설정에서 별도로 실행, 기존 자료에 추가, 원본 ID 기반 중복 건너뜀, 첨부 오류 시 배치 취소. HTML은 평문으로 표시하고 원본 JSON을 내부 보존. 영상 코덱 지원은 기기에 따라 다름. ZIP 압축 해제 최대 128GiB, Journey JSON당 16MiB, 500,000개 파일. 충분한 기기 저장 공간이 필요하며 나누어 가져오기를 권장.
 - 장소 화면 Google Maps SDK for Android: 사진 썸네일 및 위치 사진 클러스터, 전체/현재 위치, 확대/축소, 일기 목록 연결. Google Play 서비스 및 인터넷 필요. 일기와 사진 원본은 Google 지도에 업로드하지 않음. 지도 화면 위치/지도 요청은 지도 서비스에 전달됨.
@@ -51,3 +51,10 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Place activity icons directly after weather on the time row of diary cards and details, wrapping only as needed.
 - Boxing/running/gym/ski are independent selectable activities in the existing activity panel; the generic exercise option is retired for new selection, but its historical ID remains visible as 운동(기존) without reassigning it. Unknown pre-existing activity values are retained on edit. Approved vector sport icons and diagonal outline airplane applied.
 - Back from a changed existing diary autosaves; unchanged diary exits without writing; new diary keeps discard confirmation. Failed save retains the draft.
+
+## v0.2.2 / versionCode 13
+- Favorite activity shortcuts: up to five, reorder/remove/add in the activity panel edit dialog, saved in local preferences; no new tabs.
+- Remove the obsolete exercise tag from stored entries on load using atomic JSON replacement; preserve all other fields, future tags and media. Restore/import also cleans it on reload.
+- Compact 20dp icons on 36dp buttons, 16dp icon spacing, fixed photo/location and more buttons.
+- Android gallery-style Photo Picker (API 33+) for images/videos, multiple selection, no document picker. Older Samsung Gallery fallback. Device/provider availability and EXIF behavior require device test.
+- Native Google Maps location picker: center at current GPS, fixed center pin, pan to select, debounced reverse geocoding, recenter, cancel safely, confirm coordinates and refresh weather in the editor. Existing location or country overview when GPS unavailable; address may be unavailable offline.
