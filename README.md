@@ -1,5 +1,5 @@
-# My Days (나의하루) v0.1.9
-- 패키지: kr.ds.diarylife / versionCode 10 / minSdk 26 / targetSdk 35
+# My Days (나의하루) v0.2.0
+- 패키지: kr.ds.diarylife / versionCode 11 / minSdk 26 / targetSdk 35
 - 기존 v0.1.3 데이터 구조(entries.json, media), NAS 설정 및 원본 서명 유지.
 - Journey ZIP 가져오기: 설정에서 별도로 실행, 기존 자료에 추가, 원본 ID 기반 중복 건너뜀, 첨부 오류 시 배치 취소. HTML은 평문으로 표시하고 원본 JSON을 내부 보존. 영상 코덱 지원은 기기에 따라 다름. ZIP 압축 해제 최대 128GiB, Journey JSON당 16MiB, 500,000개 파일. 충분한 기기 저장 공간이 필요하며 나누어 가져오기를 권장.
 - 장소 화면 Google Maps SDK for Android: 사진 썸네일 및 위치 사진 클러스터, 전체/현재 위치, 확대/축소, 일기 목록 연결. Google Play 서비스 및 인터넷 필요. 일기와 사진 원본은 Google 지도에 업로드하지 않음. 지도 화면 위치/지도 요청은 지도 서비스에 전달됨.
@@ -39,3 +39,9 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Editor: weather and shortened display-only address together; full address kept in the entry, smaller attachment button and 16px spacing, no textarea resize handle, light-blue save button.
 - App-style discard dialog only when date, time, title, text or attached media changes; automatic location/weather do not trigger it. Cancel retains the draft.
 - Remove the location-lookup footer wording; keep weather source attribution above the version. No changes to stored diary/media/NAS data format.
+
+## v0.2.0 / versionCode 11
+- Keyboard-first editor: native IME request, date header (tap to change), automatic time and weather/location, no title input, existing title remains stored, photo and location toolbar; new entry first-photo EXIF metadata retained unless date was chosen; editing preserves existing dates. Location dialog updates from current GPS.
+- Multiple optional activities stored as additive activity ID array, activity-only entries allowed; visible in list/detail.
+- Delete only from editor with in-app confirmation. Activity story first even in empty timeline; local month/year counts deduplicated by diary date, drill-down to matching diaries.
+- No NAS or diary file format migration; existing fields, media and signing certificate remain unchanged.
