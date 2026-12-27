@@ -69,7 +69,7 @@ final class JourneyImporter {
   Bitmap b=null;
   try{
    if(video(ext)){MediaMetadataRetriever m=new MediaMetadataRetriever();try{m.setDataSource(original.getAbsolutePath());b=android.os.Build.VERSION.SDK_INT>=27?m.getScaledFrameAtTime(-1,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,512,512):m.getFrameAtTime();}finally{m.release();}}
-   else { BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;BitmapFactory.decodeFile(original.getAbsolutePath(),opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1024)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;b=BitmapFactory.decodeFile(original.getAbsolutePath(),opt); }
+   else { b=PhotoOrientation.decode(original,512); }
    if(b==null)return "";
    try(OutputStream o=new FileOutputStream(target)){if(!b.compress(Bitmap.CompressFormat.JPEG,85,o))throw new IOException();}
    return target.getName();
@@ -105,6 +105,52 @@ final class JourneyImporter {
    }
    if(records.isEmpty())throw new IOException("Journey 일기 JSON을 찾을 수 없습니다.");
    return archive;
+ }
+ /** Commit one fully verified diary at a time; reselecting the same ZIP skips committed IDs. */
+ static Result run(BackupZip archive,File stage,File media,JSONArray existing,Commit commit,BackupZip.Progress progress)throws Exception{
+  if(!stage.mkdir())throw new IOException("임시 폴더 생성 실패");
+  Set<String> ids=new HashSet<>(),seen=new HashSet<>();Result result=new Result();
+  JSONArray merged=new JSONArray();for(int i=0;i<existing.length();i++){JSONObject r=existing.getJSONObject(i);merged.put(r);ids.add(r.getString("id"));}
+  // Verify diary metadata and attachments before writing any new diary.
+  List<ZipEntry> pending=new ArrayList<>();long total=0;
+  try{
+   for(int i=0;i<archive.journals.size();i++){
+    final int checked=i;ZipEntry record=archive.journals.get(i);progress.update(i,archive.journals.size(),"일기 목록 확인");
+    JSONObject j=new JSONObject(new String(archive.json(record,MAX_JSON,(a,b,c)->progress.update(checked,archive.journals.size(),"일기 목록 확인")),StandardCharsets.UTF_8));
+    if(!j.has("date_journal")||j.isNull("id")||j.optString("id").trim().isEmpty())throw new IOException("Journey 일기 형식 오류");
+    String identifier=id(j.getString("id"));if(!seen.add(identifier))throw new IOException("ZIP 안에 중복 일기 ID가 있습니다.");
+    if(ids.contains(identifier)){result.skipped++;continue;}
+    JSONArray refs=j.optJSONArray("photos");if(j.has("photos")&&!j.isNull("photos")&&refs==null)throw new IOException("첨부 목록 형식 오류");
+    if(refs!=null)for(int k=0;k<refs.length();k++){Object ref=refs.get(k);if(!(ref instanceof String))throw new IOException("지원하지 않는 첨부 목록");long size=archive.attachment(record,(String)ref).getSize();if(size>BackupZip.LIMIT-total)throw new IOException("첨부 용량 한도 초과");total+=size;}
+    pending.add(record);
+   }
+   long done=0;int index=0;
+   for(ZipEntry record:pending){
+    final long at=done,all=total;progress.update(done,total,"일기 가져오기 "+(++index)+"/"+pending.size());
+    JSONObject j=new JSONObject(new String(archive.json(record,MAX_JSON,(a,b,c)->progress.update(at,all,"일기 정보 확인")),StandardCharsets.UTF_8));
+    String identifier=id(j.getString("id"));JSONObject entry=convert(j,identifier);
+    JSONArray refs=j.optJSONArray("photos"),list=entry.getJSONArray("media");List<File> moved=new ArrayList<>();boolean committed=false;int photos=0,videos=0;
+    try{
+     if(refs!=null)for(int k=0;k<refs.length();k++){
+      ZipEntry z=archive.attachment(record,refs.getString(k));String ext=extension(z.getName());boolean isVideo=video(ext);
+      File f=new File(stage,UUID.randomUUID()+"."+ext);
+      try(FileOutputStream disk=new FileOutputStream(f);BufferedOutputStream out=new BufferedOutputStream(disk)){archive.extract(z,out,BackupZip.LIMIT,done,total,progress,"첨부 파일 가져오기 "+index+"/"+pending.size());out.flush();disk.getFD().sync();}
+      done+=z.getSize();String thumb=thumbnail(f,ext,stage);
+      JSONObject m=new JSONObject();m.put("name",f.getName());m.put("kind",isVideo?"video":"image");m.put("thumb",thumb);list.put(m);
+      List<File> transfer=new ArrayList<>();transfer.add(f);if(!thumb.isEmpty())transfer.add(new File(stage,thumb));
+      for(File item:transfer){File dest=new File(media,item.getName());if(dest.exists()||!item.renameTo(dest))throw new IOException("첨부 저장 실패");moved.add(dest);}
+      if(isVideo)videos++;else photos++;
+     }
+     progress.update(done,total,"일기 저장 "+index+"/"+pending.size());
+     merged.put(entry);try{commit.write(merged);}catch(Exception ex){merged.remove(merged.length()-1);throw ex;}
+     committed=true;ids.add(identifier);result.added++;result.photos+=photos;result.videos+=videos;
+    }finally{
+     if(!committed)for(File f:moved)f.delete();
+     File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();
+    }
+   }
+   return result;
+  }finally{File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();stage.delete();}
  }
  static Result run(InputStream input,File stage,File media,JSONArray existing,Commit commit,Progress progress)throws Exception{
   if(input==null)throw new IOException("파일을 열 수 없습니다.");

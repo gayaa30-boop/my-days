@@ -34,8 +34,16 @@ assert.match(html,/<div class="logo" id="logo"><\/div><\/div>/);
 assert.match(html,/nav\{[^}]*height:60px/);
 assert.match(html,/#add\{position:fixed;bottom:92px/);
 console.log('PASS: story periods/order/skips/30-day rollover/leap day/detail link/no-record hiding and layout');
-assert.match(run('settings()'),/onclick="Diary.importJourney\(\)"/);
-assert.match(run('settings()'),/onclick="Diary.restoreBackup\(\)"/);
-console.log('PASS: separate additive Journey import and existing restore settings actions');
+assert.match(run('settings()'),/onclick="Diary.importBackup\(\)"/);
+assert.ok(!run('settings()').includes('Journey ZIP 가져오기'));assert.ok(!run('settings()').includes('백업 파일 복원'));
+console.log('PASS: auto-detected unified backup action');
 
 assert.ok(!html.includes('tile.openstreetmap.org'));assert.ok(!run('calendar()').includes('연월 이동'));console.log('PASS: OSM removed, calendar jump button removed');
+
+assert.ok(!run("card({id:'x',date:'2026-12-27',time:'13:04',title:'',text:'내용',media:[]})").includes('제목 없는 일기'));
+assert.match(run("card({id:'x',date:'2026-12-27',time:'13:04',title:'',text:'내용',media:[]})"),/오후 1:04/);
+assert.match(run("card({id:'x',date:'2026-12-27',time:'13:04',title:'제목',text:'내용',media:[{kind:'image',name:'a.jpg'},{kind:'image',name:'b.jpg'}]})"),/multiPhoto/);
+assert.ok(!html.includes("icon('plus')+' 새 일기'"));
+assert.ok(html.includes("screen!=='tabs'||tab!=='timeline'"));
+assert.ok(html.includes("screen!=='tabs'||tab==='places'"));
+console.log('PASS: title-free list, date and time, photo badge, diary-only FAB, map header hidden');
