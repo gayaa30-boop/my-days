@@ -1,0 +1,14 @@
+# My Days (나의하루) v0.1.4
+- 패키지: kr.ds.diarylife / versionCode 5 / minSdk 26 / targetSdk 35
+- 기존 v0.1.3 데이터 구조(entries.json, media), NAS 설정 및 원본 서명 유지.
+- Journey ZIP 가져오기: 설정에서 별도로 실행, 기존 자료에 추가, 원본 ID 기반 중복 건너뜀, 첨부 오류 시 배치 취소. HTML은 평문으로 표시하고 원본 JSON을 내부 보존. 영상 코덱 지원은 기기에 따라 다름. ZIP 압축 해제 최대 64GiB, JSON당 16MiB, 200,000개 파일. 충분한 기기 저장 공간이 필요하며 나누어 가져오기를 권장.
+- 장소 화면 Google Maps SDK for Android: 사진 썸네일 및 위치 사진 클러스터, 전체/현재 위치, 확대/축소, 일기 목록 연결. Google Play 서비스 및 인터넷 필요. 일기와 사진 원본은 Google 지도에 업로드하지 않음. 지도 화면 위치/지도 요청은 지도 서비스에 전달됨.
+- 달력의 연월 이동 버튼 제거, 오늘 버튼 유지.
+- 기존 NAS HTTPS WebDAV 수동 백업/복원 유지. 기존 자체 복원 8GiB 제한은 아직 개선하지 않음. 대용량 NAS 동기화는 별도 작업.
+## 빌드
+Gradle 8.9, JDK 17, Android SDK 35. GitHub Actions의 MAPS_API_KEY secret을 환경 변수로 전달하여 manifest placeholder에 주입. 원본 서명 키와 암호는 로컬 보안 저장소 또는 DIARY_KEYSTORE_BASE64, DIARY_KEY_PASSWORD secrets로만 관리. API 키, 개인 일기, NAS 설정 및 서명 키는 소스에 포함하지 않음.
+공개 저장소에서 APK 내 키가 노출되지 않도록 CI 결과물은 공개 수신 인증서로 암호화하여 전달. 수신 개인키는 저장소에 포함하지 않음. 서명 secrets 미설정 시 수신자가 원본 키로 로컬 서명. 향후 비공개 저장소로 변경하면 개인 CI 연결 방식을 재검토.
+원본 서명 인증서 SHA-256: 8732e47019ffffd970ab40e01c8db907f3cab653675e721ad75b05a84c4b11a1
+SHA-1: 53ea47c6c5f96ce97ac90df65ecf0517811fa4c8
+## 테스트
+node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS 및 대용량 가져오기는 실제 기기에서 확인 필요.
