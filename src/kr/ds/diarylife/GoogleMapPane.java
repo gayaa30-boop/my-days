@@ -89,10 +89,10 @@ final class GoogleMapPane {
   }
  }
  private BitmapDescriptor markerImage(String name,int count){
-  String key="oriented-v2|"+name+"|"+count;BitmapDescriptor hit=icons.get(key);if(hit!=null)return hit;
-  int side=dp(50),border=dp(2);Bitmap out=Bitmap.createBitmap(side+dp(8),side+dp(8),Bitmap.Config.ARGB_8888);
+  String key="oriented-v3|"+name+"|"+count;BitmapDescriptor hit=icons.get(key);if(hit!=null)return hit;
+  int side=dp(50),border=dp(2);String countText=String.format(Locale.US,"%,d",count);Paint badgePaint=new Paint(Paint.ANTI_ALIAS_FLAG);badgePaint.setTextSize(dp(10));badgePaint.setTypeface(Typeface.DEFAULT_BOLD);int badgeWidth=(int)Math.ceil(badgePaint.measureText(countText)+dp(9));Bitmap out=Bitmap.createBitmap(Math.max(side+dp(8),badgeWidth+dp(6)),side+dp(8),Bitmap.Config.ARGB_8888);
   Canvas c=new Canvas(out);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-  RectF card=new RectF(border,dp(5),side,side+dp(3));p.setColor(Color.WHITE);c.drawRoundRect(card,dp(8),dp(8),p);
+  float shift=(out.getWidth()-(side+dp(8)))/2f;RectF card=new RectF(border+shift,dp(5),side+shift,side+dp(3));p.setColor(Color.WHITE);c.drawRoundRect(card,dp(8),dp(8),p);
   RectF inside=new RectF(card.left+border,card.top+border,card.right-border,card.bottom-border);
   Bitmap image=null;
   if(name.matches("[a-zA-Z0-9_\\-]+\\.[a-zA-Z0-9]+")){
@@ -100,7 +100,7 @@ final class GoogleMapPane {
   }
   if(image!=null){Path path=new Path();path.addRoundRect(inside,dp(6),dp(6),Path.Direction.CW);c.save();c.clipPath(path);int sz=Math.min(image.getWidth(),image.getHeight()),x=(image.getWidth()-sz)/2,y=(image.getHeight()-sz)/2;c.drawBitmap(image,new Rect(x,y,x+sz,y+sz),inside,p);c.restore();image.recycle();}
   else{p.setColor(BLUE);c.drawRoundRect(inside,dp(6),dp(6),p);float cx=inside.centerX(),cy=inside.centerY()-dp(3);p.setColor(Color.WHITE);c.drawCircle(cx,cy,dp(7),p);Path pin=new Path();pin.moveTo(cx-dp(6),cy+dp(3));pin.lineTo(cx,cy+dp(13));pin.lineTo(cx+dp(6),cy+dp(3));pin.close();c.drawPath(pin,p);p.setColor(BLUE);c.drawCircle(cx,cy,dp(3),p);}
-  if(count>1){String s=count>999?"999+":String.valueOf(count);p.setTextSize(dp(10));p.setTypeface(Typeface.DEFAULT_BOLD);float bw=Math.max(dp(19),p.measureText(s)+dp(9));RectF badge=new RectF(out.getWidth()-bw,0,out.getWidth(),dp(19));p.setColor(BLUE);c.drawRoundRect(badge,dp(9),dp(9),p);p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,badge.centerX(),badge.centerY()-(p.ascent()+p.descent())/2,p);}
+  if(count>1){String s=countText;p.setTextSize(dp(10));p.setTypeface(Typeface.DEFAULT_BOLD);float bw=Math.max(dp(19),p.measureText(s)+dp(9));RectF badge=new RectF(out.getWidth()-bw,0,out.getWidth(),dp(19));p.setColor(BLUE);c.drawRoundRect(badge,dp(9),dp(9),p);p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,badge.centerX(),badge.centerY()-(p.ascent()+p.descent())/2,p);}
   BitmapDescriptor descriptor=BitmapDescriptorFactory.fromBitmap(out);icons.put(key,descriptor);out.recycle();return descriptor;
  }
 }

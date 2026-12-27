@@ -23,3 +23,9 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Detail representative photo and horizontal diary navigation; original-photo viewer with swipe.
 - Cached, orientation-corrected thumbnails.
 - HTTPS WebDAV connection verification, Android Keystore encrypted credentials, manual and scheduled incremental backup to configured folder. Original files retained; NAS deletions are not propagated.
+
+## v0.1.7
+- Header only on diary tab; rounded NAS dialog with aligned controls.
+- Drag-following diary swipe and neighboring preview.
+- Opt-out automatic current weather (Open-Meteo), stored with diary JSON; past entries do not receive present weather.
+- Exact comma-formatted map marker counts and regional cluster titles with cached reverse geocoding.

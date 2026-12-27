@@ -45,5 +45,15 @@ assert.match(run("card({id:'x',date:'2026-12-27',time:'13:04',title:'',text:'내
 assert.match(run("card({id:'x',date:'2026-12-27',time:'13:04',title:'제목',text:'내용',media:[{kind:'image',name:'a.jpg'},{kind:'image',name:'b.jpg'}]})"),/multiPhoto/);
 assert.ok(!html.includes("icon('plus')+' 새 일기'"));
 assert.ok(html.includes("screen!=='tabs'||tab!=='timeline'"));
-assert.ok(html.includes("screen!=='tabs'||tab==='places'"));
+assert.ok(html.includes("$('head').classList.toggle('hidden',screen!=='tabs'||tab!=='timeline')"));
 console.log('PASS: title-free list, date and time, photo badge, diary-only FAB, map header hidden');
+
+assert.equal(run("addressRegion('대한민국 강원특별자치도 춘천시 온의동')"),'춘천시'); 
+assert.equal(run("clusterTitle([{place:'Chiang Mai Thailand'},{place:'태국 치앙마이'}])"),'치앙마이 일기');
+assert.equal(run("clusterTitle([{place:'춘천시'},{place:'서울특별시'}])"),'');
+assert.match(run("weatherBadge({weather:{temp:-2.4,code:3}})"),/-2°C/);
+assert.equal(run("weatherBadge({})"),'');
+assert.match(run('settings()'),/날씨 자동 기록/);
+assert.equal(run("freshDiaryTime('2000-01-01','12:00')"),false);
+assert.match(fs.readFileSync(__dirname+'/src/kr/ds/diarylife/GoogleMapPane.java','utf8'),/String.format\(Locale.US,"%,d",count\)/);
+console.log('PASS: header, weather, cluster title, full count formatting');
