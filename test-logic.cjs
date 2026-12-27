@@ -53,7 +53,29 @@ assert.equal(run("clusterTitle([{place:'Chiang Mai Thailand'},{place:'태국 치
 assert.equal(run("clusterTitle([{place:'춘천시'},{place:'서울특별시'}])"),'');
 assert.match(run("weatherBadge({weather:{temp:-2.4,code:3}})"),/-2°C/);
 assert.equal(run("weatherBadge({})"),'');
-assert.match(run('settings()'),/날씨 자동 기록/);
-assert.equal(run("freshDiaryTime('2000-01-01','12:00')"),false);
+assert.ok(!run('settings()').includes('날씨 자동 기록'));assert.match(run('settings()'),/백업 및 복원/);
+assert.ok(run("eligibleWeather({lat:37,lon:127},'2000-01-01','12:00')"));
 assert.match(fs.readFileSync(__dirname+'/src/kr/ds/diarylife/GoogleMapPane.java','utf8'),/String.format\(Locale.US,"%,d",count\)/);
 console.log('PASS: header, weather, cluster title, full count formatting');
+
+assert.match(run('mediaGrid()'),/갤러리/);assert.match(run('mediaGrid()'),/동영상/);
+assert.equal(run("journeyWeather({journeyOriginal:{weather:{id:800,degree_c:12}}}).code"),0);
+assert.equal(run("journeyWeather({journeyOriginal:{weather:{id:-1,degree_c:0}}})"),null);
+assert.match(html,/#add\{background:#D5E7EF;color:#124E69/);
+console.log('PASS: historical weather eligibility, Journey preservation and gallery/FAB');
+
+let weatherRequests=[],weatherWrites=[];
+c.Diary.fetchWeather=(...args)=>weatherRequests.push(args);
+c.Diary.saveWeatherBatch=s=>{weatherWrites.push(JSON.parse(s));return 'ok'};
+run("draft=null;screen='tabs';weatherPending=null;weatherPauseUntil=0;entries=[{id:'historical',date:'2019-05-03',time:'12:30',lat:37,lon:127,media:[],text:'기존'}];weatherPump()");
+assert.equal(weatherRequests[0][4],'2019-05-03');
+assert.equal(weatherRequests[0][5],'12:30');
+c.requestToken=weatherRequests[0][1];run("weatherResult('historical',requestToken,{temp:17.5,code:2,source:'Open-Meteo archive'});flushWeather()");
+assert.equal(run('entries[0].weather.temp'),17.5);
+assert.equal(weatherWrites[0][0].id,'historical');
+assert.equal(run('entries[0].text'),'기존');
+run("entries.push({id:'retry',date:'2019-05-04',time:'11:00',lat:37,lon:127,media:[]});weatherPump()");
+c.retryToken=weatherRequests[1][1];run("weatherResult('retry',retryToken,{retryAfterMs:60000,global:true})");
+assert.ok(run('weatherPauseUntil>Date.now()'));
+assert.equal(run("find('retry').weather"),undefined);
+console.log('PASS: historical queue, weather-only merge, retry backoff');

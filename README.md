@@ -29,3 +29,8 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Drag-following diary swipe and neighboring preview.
 - Opt-out automatic current weather (Open-Meteo), stored with diary JSON; past entries do not receive present weather.
 - Exact comma-formatted map marker counts and regional cluster titles with cached reverse geocoding.
+
+## v0.1.8
+- Automatic hourly location/date weather from Open-Meteo forecast and archive; existing Journey weather preserved, older diaries populated sequentially while app is open, rate-limited and cached. Open-Meteo data CC BY 4.0 (https://open-meteo.com/).
+- Weather-only merge never prunes media.
+- Gallery filters, unified backup settings, consistent typography and light blue FAB.
