@@ -8,8 +8,8 @@ android {
         applicationId 'kr.ds.diarylife'
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName '0.1.5'
+        versionCode 7
+        versionName '0.1.6'
         // Key is supplied only at build time, never stored in the repository.
         manifestPlaceholders = [MAPS_API_KEY: providers.environmentVariable('MAPS_API_KEY').orElse('').get()]
     }
@@ -26,6 +26,7 @@ android {
 }
 dependencies {
     implementation 'com.google.android.gms:play-services-maps:19.0.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
 tasks.configureEach {
     if (name == 'preReleaseBuild') doFirst {

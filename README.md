@@ -18,3 +18,8 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - 장소 지도: 상단 헤더, 전체/현재/확대/축소/작성 버튼 제거. 진입 시 저장 좌표 전체 맞춤(일기 상세에서 이동하면 해당 위치). EXIF 회전에 따라 원본 사진을 지도 썸네일로 정상 표시. 원본 변경 없음.
 - 통합 백업 가져오기: ZIP 중앙 디렉터리 기반 형식 감지(My Days 또는 Journey), ZIP64, CRC와 크기 확인. 8GiB 복원 한도 제거(최대 압축 해제 128GiB, 파일 500,000개). My Days 복원은 기존 자료 교체 확인 후 임시 디렉터리 검증 및 교체. Journey는 각 일기 확인 및 개별 커밋, 중단/실패 후 같은 ZIP을 재선택하면 저장된 ID 건너뜀. 접근 가능한 로컬 ZIP은 직접 읽고, 비탐색형 공급자는 임시 압축 파일에 복사(그만큼 추가 저장 공간 필요). 실제 30GB 기기 테스트는 미실시. 손상/불완전 ZIP은 재다운로드 필요. 진행률 및 중단 지원.
 - 호스트 테스트: 실제 샘플 ZIP CRC, 작은 ZIP64 구조, 잘린 ZIP, 경로 오류, 취소 및 기존 UI 로직. Android 실제 가져오기/사진 표시/NAS 및 장시간 30GB 동작은 휴대전화에서 확인할 것.
+
+## v0.1.6
+- Detail representative photo and horizontal diary navigation; original-photo viewer with swipe.
+- Cached, orientation-corrected thumbnails.
+- HTTPS WebDAV connection verification, Android Keystore encrypted credentials, manual and scheduled incremental backup to configured folder. Original files retained; NAS deletions are not propagated.

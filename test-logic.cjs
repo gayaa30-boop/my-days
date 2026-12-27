@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const script=fs.readFileSync(__dirname+'/assets/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
 let nodes=new Map(),stored=[{id:'old',date:'2026-12-26',time:'13:00',title:'원래',text:'원래 내용',place:'37.88, 127.73',media:[]}];
-function el(id){if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',value:'',textContent:'',style:{},classList:{toggle(){},add(){},remove(){},contains(){return false}},scrollTop:0,clientWidth:390,clientHeight:600,getBoundingClientRect:()=>({left:0,top:60,width:390,height:600}),append(im){im.isConnected=true},remove(){this.isConnected=false}});return nodes.get(id)}
+function el(id){if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',value:'',textContent:'',style:{},classList:{toggle(){},add(){},remove(){},contains(){return false}},scrollTop:0,clientWidth:390,clientHeight:600,getBoundingClientRect:()=>({left:0,top:60,width:390,height:600}),removeAttribute(){},append(im){im.isConnected=true},remove(){this.isConnected=false}});return nodes.get(id)}
 let nativeMap=null,hidden=0,moved=null;
 const c=vm.createContext({console,window:{innerWidth:390,addEventListener(){}},document:{getElementById:el,createElement:()=>({style:{},remove(){this.isConnected=false}})},Diary:{load:()=>JSON.stringify(stored),save:s=>{stored=JSON.parse(s);return'ok'},locate(){},share(){},pick(){},showMap(rows,focus,...bounds){nativeMap={rows:JSON.parse(rows),focus:JSON.parse(focus),bounds}},hideMap(){hidden++},moveMap(lat,lon){moved=[lat,lon]}},setTimeout:()=>0,clearTimeout(){},confirm:()=>true,requestAnimationFrame:()=>0,cancelAnimationFrame(){}});
 vm.runInContext(script.replace(/render\(\);\s*$/,''),c);
@@ -10,8 +10,8 @@ assert.equal(run("validLocation(entries[0])"),true);assert.equal(run("displayAdd
 run("openEditor();located(draft.id,37.88,127.73,'춘천시');picked([{kind:'image',name:'a.jpg',date:'2026-12-27',time:'11:00',lat:37.9,lon:127.7,place:'춘천시'},{kind:'image',name:'b.jpg',lat:38,lon:128,place:'다른 장소'}]);located(draft.id,38,128,'다른 장소')");
 assert.equal(run('draft.lat'),37.9);assert.equal(run('draft.place'),'춘천시');assert.equal(el('edDate').value,'2026-12-27');assert.equal(el('edTime').value,'11:00');assert.equal(run("validLocation({lat:91,lon:0})"),false);
 run("picked([{kind:'image',name:'c.jpg'}])");assert.equal(run('draft.lat'),37.9);assert.equal(run("draft.media.length"),3);
-run("draft.date='2026-12-27';draft.time='11:00';elTest=0");el('edTitle').value='새 기록';el('edText').value='산책';run("entries.push(draft);persist();detailId=draft.id;screen='detail';renderDetail();stepPhoto(1);toggleFavorite()");
-assert.equal(run('photoIndex'),1);assert.equal(stored.length,2);assert.equal(stored[1].favorite,true);assert.equal(stored[0].text,'원래 내용');
+run("draft.date='2026-12-27';draft.time='11:00';elTest=0");el('edTitle').value='새 기록';el('edText').value='산책';run("entries.push(draft);persist();detailId=draft.id;screen='detail';renderDetail();showMedia(detailId,1);toggleFavorite()");
+assert.equal(run('viewerIndex'),1);assert.equal(el('viewImg').src,'/media/b.jpg');assert.ok(!el('detailHero').innerHTML.includes('다음 사진'));assert.ok(!el('main').innerHTML.includes('다음 일기'));run('closeViewer();adjacent(1)');assert.equal(run('detailId'),'old');assert.equal(stored.length,2);assert.equal(stored[1].favorite,true);assert.equal(stored[0].text,'원래 내용');
 assert.match(run("monthHTML(new Date(2026,11,1))"),/haspic/);
 run("entries.push({id:'no-location',date:'2026-12-27',lat:0,lon:0,media:[]});setTab('places')");
 assert.equal(nativeMap.rows.length,2);assert.ok(nativeMap.rows.some(r=>r.photo==='a.jpg'));assert.equal(nativeMap.focus,null);
