@@ -41,7 +41,7 @@ final class NasBackup {
  static final RequestBody EMPTY=RequestBody.create(new byte[0],BIN);
  static class Dav{
   final HttpUrl base;final String auth;
-  Dav(String url,String user,String pass)throws Exception{base=normalize(url);if(user.trim().isEmpty()||pass.isEmpty())throw new DavError("아이디와 비밀번호를 입력하세요.");auth=Credentials.basic(user,pass,java.nio.charset.StandardCharsets.UTF_8);}
+  Dav(String url,String user,String pass)throws Exception{base=normalize(url);if(user.trim().isEmpty()||pass.isEmpty())throw new DavError("아이디와 비밀번호를 입력하세요.");auth=okhttp3.Credentials.basic(user,pass,java.nio.charset.StandardCharsets.UTF_8);}
   HttpUrl url(String path){return path.isEmpty()?base:base.resolve(path);}
   Response request(String method,String path,RequestBody body,String...headers)throws IOException{Request.Builder b=new Request.Builder().url(url(path)).header("Authorization",auth).method(method,body);for(int i=0;i<headers.length;i+=2)b.header(headers[i],headers[i+1]);Call call=HTTP.newCall(b.build());if(running)activeCall=call;return call.execute();}
   void require(Response r)throws IOException{if(!r.isSuccessful())throw new DavError("NAS 응답 "+r.code()+" — 주소 또는 권한 확인");}
