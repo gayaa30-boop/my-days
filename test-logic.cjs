@@ -79,3 +79,40 @@ c.retryToken=weatherRequests[1][1];run("weatherResult('retry',retryToken,{retryA
 assert.ok(run('weatherPauseUntil>Date.now()'));
 assert.equal(run("find('retry').weather"),undefined);
 console.log('PASS: historical queue, weather-only merge, retry backoff');
+
+// v0.1.9 editor layout / display-only address and discard state.
+assert.equal(run("shortEditorAddress('대한민국 강원특별자치도 양구군 양구읍 동수리 145-18')"),'양구군 양구읍 동수리 145-18');
+assert.equal(run("shortEditorAddress('대한민국 서울특별시 종로구')"),'서울특별시 종로구');
+assert.equal(run("shortEditorAddress('Osaka, Japan')"),'Osaka, Japan');
+assert.equal(run("shortEditorAddress('경기도')"),'경기도');
+run("draft=null;screen='tabs';entries=[{id:'edit',date:'2026-12-27',time:'11:00',title:'제목',text:'원본',place:'대한민국 강원특별자치도 춘천시',media:[{name:'original.jpg',kind:'image'}]}];openEditor('edit')");
+assert.ok(el('main').innerHTML.indexOf('id="edWeather"')<el('main').innerHTML.indexOf('id="edAddress"'));
+assert.ok(el('main').innerHTML.indexOf('id="edAddress"')<el('main').innerHTML.indexOf('id="edTitle"'));
+assert.match(el('edAddress').innerHTML,/춘천시/);
+assert.equal(run('draft.place'),'대한민국 강원특별자치도 춘천시');
+Object.assign(el('edDate'),{value:'2026-12-27'});Object.assign(el('edTime'),{value:'11:00'});el('edTitle').value='제목';el('edText').value='원본';
+run('editorBaseline=editorSnapshot()');
+assert.equal(run('editorDirty()'),false);
+run("draft.weather={temp:5,code:2};draft.lat=37.88;draft.lon=127.73;renderWeather()");
+assert.equal(run('editorDirty()'),false);
+el('edText').value='변경';assert.equal(run('editorDirty()'),true);
+el('edText').value='원본';assert.equal(run('editorDirty()'),false);
+run("draft.media.push({name:'new.jpg',kind:'image'})");assert.equal(run('editorDirty()'),true);
+run("draft.media.pop()");assert.equal(run('editorDirty()'),false);
+el('edDate').value='2026-12-26';assert.equal(run('editorDirty()'),true);
+el('edDate').value='2026-12-27';el('edTime').value='12:00';assert.equal(run('editorDirty()'),true);
+el('edTime').value='11:00';assert.equal(run('editorDirty()'),false);
+let dialog=el('discardDialog');dialog.open=false;dialog.showModal=()=>dialog.open=true;dialog.close=()=>dialog.open=false;
+// Mock viewer hidden (the DOM test stub does not implement class state).
+el('viewer').classList.contains=()=>true;
+el('edTitle').value='변경';run('backAction()');assert.equal(dialog.open,true);assert.equal(run('screen'),'editor');
+run('backAction()');assert.equal(dialog.open,false);assert.equal(run('screen'),'editor');assert.equal(el('edTitle').value,'변경');
+run('backAction();leaveEditor()');assert.equal(dialog.open,false);assert.equal(run('draft'),null);assert.equal(run('find("edit").title'),'제목');
+run('openEditor("edit");editorBaseline=editorSnapshot();backAction()');assert.equal(dialog.open,false);assert.equal(run('screen'),'tabs');
+assert.match(html,/#edText\{resize:none\}/);assert.match(html,/\.editorAttach\{[^}]*margin-top:16px/);
+assert.match(html,/\.editorSave\{background:#D5E7EF;color:#124E69;font-weight:500/);
+assert.match(html,/<dialog id="discardDialog" aria-labelledby="discardQuestion"><p id="discardQuestion">저장하지 않고 나갈까요\?<\/p>/);
+assert.ok(!html.includes("confirm('저장하지 않고 나갈까요?')"));
+assert.ok(!run('settings()').includes('위치 기반 조회'));
+assert.match(run('settings()'),/Open-Meteo[^<]*<\/div><div class="version">v0\.1\.9<br>made by The Old Prince<\/div>$/);
+console.log('PASS: v0.1.9 address display and preservation, metadata and editor styling, dirty detection, cancel/discard and unchanged navigation, weather credit/footer');
