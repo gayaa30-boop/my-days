@@ -162,7 +162,10 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String save(String json){try{synchronized(MainActivity.this){new JSONArray(json);atomic(db,json.getBytes(java.nio.charset.StandardCharsets.UTF_8));prune(new JSONArray(json));}NasBackup.schedule(MainActivity.this);return "ok";}catch(Exception e){return "error";}}
   @JavascriptInterface public void pick(){runOnUiThread(()->{if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)!=0&&!getPreferences(0).getBoolean("mediaLocAsked",false)){getPreferences(0).edit().putBoolean("mediaLocAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION},45);}else openPicker();});}
   @JavascriptInterface public void share(String text){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"일기 공유"));});}
-  @JavascriptInterface public void exportBackup(){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"diary-life-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".zip");startActivityForResult(i,EXPORT);});}
+  @JavascriptInterface public void exportBackup(){runOnUiThread(()->{
+   if(Build.VERSION.SDK_INT>=29)saveLocalZip(null);
+   else systemZipPicker(EXPORT);
+  });}
   @JavascriptInterface public void importBackup(){pickZip(IMPORT);}
   @JavascriptInterface public void localJourney(){pickZip(JOURNEY);}
   @JavascriptInterface public void localRestore(){pickZip(RESTORE_ZIP);}
@@ -178,7 +181,26 @@ public class MainActivity extends Activity {
 
  }
  void startNasBackup(){if(NasBackup.running||importing)return;try{startForegroundService(new Intent(this,NasForegroundService.class));msg("백그라운드 NAS 백업 시작");}catch(Exception e){msg("백업을 시작하지 못했습니다.");}}
-  private void pickZip(int mode){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,mode);});}
+ String zipName(){
+  return "my-days-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".zip";
+ }
+ Intent zipIntent(String action){
+  return new Intent(action).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE)
+   .putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+   .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+    android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:Download"));
+ }
+ void systemZipPicker(int mode){
+  Intent i=zipIntent(mode==EXPORT?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+  if(mode==EXPORT)i.putExtra(Intent.EXTRA_TITLE,zipName());
+  else i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
+  try{startActivityForResult(i,mode);}catch(ActivityNotFoundException|SecurityException e){msg("휴대전화 파일 선택기를 열 수 없습니다.");}
+ }
+ private void pickZip(int mode){runOnUiThread(()->{
+  try{
+   startActivityForResult(zipIntent(Intent.ACTION_GET_CONTENT).setPackage("com.sec.android.app.myfiles"),mode);
+  }catch(ActivityNotFoundException|SecurityException e){systemZipPicker(mode);}
+ });}
  void nasFileError(Exception e,String folder){
   if(isFinishing()||isDestroyed())return;
   String reason=NasBackup.error(e);
@@ -187,7 +209,7 @@ public class MainActivity extends Activity {
    js("nasChanged()");
   }
   new AlertDialog.Builder(this).setTitle("NAS에서 열 수 없습니다").setMessage(reason)
-   .setPositiveButton("기기에서 ZIP 선택",(v,w)->pickZip(folder.equals("Journey/")?JOURNEY:RESTORE_ZIP))
+   .setPositiveButton("내 파일에서 ZIP 선택",(v,w)->pickZip(folder.equals("Journey/")?JOURNEY:RESTORE_ZIP))
    .setNegativeButton("닫기",null).show();
  }
  void nasFiles(String folder){
@@ -241,19 +263,46 @@ public class MainActivity extends Activity {
    if(!data.renameTo(old))throw new IOException("기존 데이터 보존 실패");if(!stage.renameTo(data)){if(!old.renameTo(data))throw new IOException("복원 실패. 기존 백업 폴더 보존됨");throw new IOException("복원 실패");}erase(old);if(favorites!=null)getPreferences(0).edit().putString("favoriteActivities",favorites).apply();
   }finally{erase(stage);}
  }
- @Override protected void onActivityResult(int req,int result,Intent i){super.onActivityResult(req,result,i);if(result!=RESULT_OK||i==null){if(req==PICK)js("resumeEditorKeyboard()");return;}if(req==PICK){ArrayList<Uri> uris=new ArrayList<>();if(i.getClipData()!=null)for(int n=0;n<i.getClipData().getItemCount();n++)uris.add(i.getClipData().getItemAt(n).getUri());else if(i.getData()!=null)uris.add(i.getData());new Thread(()->{JSONArray a=new JSONArray();int failed=0;for(Uri u:uris){File f=null;try{String type=getContentResolver().getType(u);boolean video=type!=null&&type.startsWith("video/");if(type==null||(!video&&!type.startsWith("image/")))throw new IOException();String id=UUID.randomUUID().toString();String ext=video?".mp4":type.contains("png")?".png":type.contains("webp")?".webp":type.contains("gif")?".gif":type.contains("heic")?".heic":type.contains("heif")?".heif":".jpg";f=new File(media,id+ext);Uri original=u;if(!video&&Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)==0){try{if(android.provider.DocumentsContract.isDocumentUri(this,u)){Uri m=android.provider.MediaStore.getMediaUri(this,u);if(m!=null)original=android.provider.MediaStore.setRequireOriginal(m);}else if("media".equals(u.getAuthority()))original=android.provider.MediaStore.setRequireOriginal(u);}catch(Exception ignored){}}InputStream input;try{input=getContentResolver().openInputStream(original);}catch(Exception ex){input=getContentResolver().openInputStream(u);}try(InputStream in=input;OutputStream out=new FileOutputStream(f)){copy(in,out);}String thumb="";if(video){try(MediaMetadataRetriever mm=new MediaMetadataRetriever()){mm.setDataSource(f.getAbsolutePath());Bitmap b=mm.getFrameAtTime();if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,85,o);}b.recycle();}}catch(Exception ignored){}}else if(ext.equals(".heic")||ext.equals(".heif")){try{Bitmap b=PhotoOrientation.decode(f,1024);if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,90,o);}b.recycle();}}catch(Exception ignored){}}JSONObject j=new JSONObject();j.put("name",f.getName());j.put("kind",video?"video":"image");j.put("thumb",thumb);if(!video)photoMetadata(f,j);a.put(j);}catch(Exception e){if(f!=null)f.delete();failed++;}}js("picked("+a.toString()+")");if(failed>0)msg("일부 첨부 파일을 불러오지 못했습니다.");}).start();}else if(req==IMPORT||req==JOURNEY||req==RESTORE_ZIP){if(i.getData()!=null)startBackupImport(i.getData(),req);}else if(req==EXPORT){saveLocalZip(i.getData());}}
- void saveLocalZip(Uri uri){
-  if(uri==null)return;
-  ProgressDialog dialog=ProgressDialog.show(this,"기기 백업","ZIP 저장 중…",true,false);
+ @Override protected void onActivityResult(int req,int result,Intent i){super.onActivityResult(req,result,i);if(result!=RESULT_OK||i==null){if(req==PICK)js("resumeEditorKeyboard()");return;}if(req==PICK){ArrayList<Uri> uris=new ArrayList<>();if(i.getClipData()!=null)for(int n=0;n<i.getClipData().getItemCount();n++)uris.add(i.getClipData().getItemAt(n).getUri());else if(i.getData()!=null)uris.add(i.getData());new Thread(()->{JSONArray a=new JSONArray();int failed=0;for(Uri u:uris){File f=null;try{String type=getContentResolver().getType(u);boolean video=type!=null&&type.startsWith("video/");if(type==null||(!video&&!type.startsWith("image/")))throw new IOException();String id=UUID.randomUUID().toString();String ext=video?".mp4":type.contains("png")?".png":type.contains("webp")?".webp":type.contains("gif")?".gif":type.contains("heic")?".heic":type.contains("heif")?".heif":".jpg";f=new File(media,id+ext);Uri original=u;if(!video&&Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)==0){try{if(android.provider.DocumentsContract.isDocumentUri(this,u)){Uri m=android.provider.MediaStore.getMediaUri(this,u);if(m!=null)original=android.provider.MediaStore.setRequireOriginal(m);}else if("media".equals(u.getAuthority()))original=android.provider.MediaStore.setRequireOriginal(u);}catch(Exception ignored){}}InputStream input;try{input=getContentResolver().openInputStream(original);}catch(Exception ex){input=getContentResolver().openInputStream(u);}try(InputStream in=input;OutputStream out=new FileOutputStream(f)){copy(in,out);}String thumb="";if(video){try(MediaMetadataRetriever mm=new MediaMetadataRetriever()){mm.setDataSource(f.getAbsolutePath());Bitmap b=mm.getFrameAtTime();if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,85,o);}b.recycle();}}catch(Exception ignored){}}else if(ext.equals(".heic")||ext.equals(".heif")){try{Bitmap b=PhotoOrientation.decode(f,1024);if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,90,o);}b.recycle();}}catch(Exception ignored){}}JSONObject j=new JSONObject();j.put("name",f.getName());j.put("kind",video?"video":"image");j.put("thumb",thumb);if(!video)photoMetadata(f,j);a.put(j);}catch(Exception e){if(f!=null)f.delete();failed++;}}js("picked("+a.toString()+")");if(failed>0)msg("일부 첨부 파일을 불러오지 못했습니다.");}).start();}else if(req==IMPORT||req==JOURNEY||req==RESTORE_ZIP||req==EXPORT){
+  Uri selected=i.getData();
+  if(selected==null)return;
+  if(!LocalZip.accepts(selected.getScheme(),selected.getAuthority(),selected.getPath())){
+   new AlertDialog.Builder(this).setTitle("휴대전화 파일만 사용할 수 있습니다")
+    .setMessage("내장 저장공간의 다운로드 폴더를 선택하세요.")
+    .setPositiveButton("내장 저장공간 열기",(v,w)->systemZipPicker(req)).setNegativeButton("취소",null).show();
+   return;
+  }
+  if(req==EXPORT)saveLocalZip(selected);else startBackupImport(selected,req);
+ }}
+ void saveLocalZip(Uri selected){
+  ProgressDialog dialog=ProgressDialog.show(this,"내 파일에 백업","ZIP 저장 중…",true,false);
   new Thread(()->{
-   String result;
+   String result;Uri target=selected;
+   ContentResolver resolver=getContentResolver();
+   boolean direct=selected==null&&Build.VERSION.SDK_INT>=29;
    try{
-    try(OutputStream out=getContentResolver().openOutputStream(uri)){
+    if(direct){
+     ContentValues values=new ContentValues();
+     values.put("_display_name",zipName());
+     values.put("mime_type","application/zip");
+     values.put("relative_path",Environment.DIRECTORY_DOWNLOADS+"/My Days/");
+     values.put("is_pending",1);
+     target=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+    }
+    if(target==null)throw new IOException("다운로드 폴더에 파일을 만들 수 없습니다.");
+    try(OutputStream out=resolver.openOutputStream(target,"w")){
      if(out==null)throw new IOException("저장할 파일을 열 수 없습니다.");
      backup(out);
     }
-    result="기기에 백업 파일을 저장했습니다.";
-   }catch(Exception e){result="저장 실패: "+e.getMessage();}
+    if(direct){
+     ContentValues ready=new ContentValues();ready.put("is_pending",0);
+     if(resolver.update(target,ready,null,null)!=1)throw new IOException("백업 파일 저장을 완료하지 못했습니다.");
+    }
+    result=direct?"내 파일 → 다운로드 → My Days에 저장했습니다.":"내 파일에 백업을 저장했습니다.";
+   }catch(Exception e){
+    if(direct&&target!=null)try{resolver.delete(target,null,null);}catch(Exception ignored){}
+    result="저장 실패: "+e.getMessage();
+   }
    final String message=result;
    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){dialog.dismiss();msg(message);}});
   }).start();
