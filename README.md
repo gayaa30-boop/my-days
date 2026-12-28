@@ -53,7 +53,7 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Back from a changed existing diary autosaves; unchanged diary exits without writing; new diary keeps discard confirmation. Failed save retains the draft.
 
 ## v0.2.2 / versionCode 13
-- Favorite activity shortcuts: up to five, reorder/remove/add in the activity panel edit dialog, saved in local preferences; no new tabs.
+- Favorite activity shortcuts: up to sixteen, reorder/remove/add in the activity panel edit dialog, saved in local preferences; no new tabs.
 - Remove the obsolete exercise tag from stored entries on load using atomic JSON replacement; preserve all other fields, future tags and media. Restore/import also cleans it on reload.
 - Compact 20dp icons on 36dp buttons, 16dp icon spacing, fixed photo/location and more buttons.
 - Android gallery-style Photo Picker (API 33+) for images/videos, multiple selection, no document picker. Older Samsung Gallery fallback. Device/provider availability and EXIF behavior require device test.
@@ -73,3 +73,4 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - 64 MiB 초과 NAS 백업은 검증된 .part 파일들과 .mdparts 목록으로 구성됩니다. 같은 Backup 폴더에 모두 보관하고 v0.2.4 이상에서 NAS 백업 복원으로 엽니다. 기존 ZIP도 읽을 수 있습니다. 기기 파일 저장은 단일 ZIP입니다.
 - 중단 시 동일 데이터와 앱 캐시 ZIP이 유지되면 완료된 조각을 검증 후 건너뜁니다. 캐시 삭제나 일기 변경 시 새 백업이 필요합니다. 중단된 백업 조각은 서버에 남을 수 있습니다.
 - Journey ID가 같고 date_modified가 더 최신인 경우, 기기 편집이 없는 기록만 첨부 확인 후 개별 교체합니다. 이전 버전에서 가져온 첨부 기록은 비교 정보가 부족해 보존합니다.
+- 활동 카드 및 도구 모음 아이콘 확대. 자주 쓰는 활동 16개까지 저장 및 복원. 도구 모음 가운데를 좌우로 스크롤하면 추가 활동이 보입니다.

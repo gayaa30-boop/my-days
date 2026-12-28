@@ -84,15 +84,23 @@ body:has(main.editorPage) #toast{bottom:62px;pointer-events:none}
 .locChoices{display:flex;flex-direction:column;gap:7px}
 .locChoices button{display:flex;align-items:center;gap:10px;text-align:left;padding:12px;color:var(--accent);background:#E8F1F5;border-radius:9px}
 .locChoices svg{width:20px;height:20px}
-.brandName{font-size:18px;font-weight:500;color:#18212C;letter-spacing:0}header .brand{gap:8px}.weatherLoading{font-size:11px;color:#82939c;white-space:nowrap}.favGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-.favGrid.selected{grid-template-columns:repeat(5,1fr);margin:10px 0 16px}
-.favGrid button{display:grid;justify-items:center;gap:4px;padding:9px 0;border-radius:10px;background:#f5f8fa;color:var(--accent);font-size:12px}
+.brandName{font-size:18px;font-weight:500;color:#18212C;letter-spacing:0}header .brand{gap:8px}.weatherLoading{font-size:11px;color:#82939c;white-space:nowrap}#favoriteDialog{padding:18px 12px 14px}
+.favGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.favGrid.selected{margin:12px 0 18px}
+.favGrid button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:70px;padding:6px 0;border-radius:12px;background:#f5f8fa;color:var(--accent);font-size:14px}
 .favGrid.selected button{background:#d5e7ef;touch-action:none;user-select:none}
-.favGrid svg{width:21px;height:21px}
-.editorToolbar button{flex-basis:34px;min-width:34px;width:34px}
-.editorToolbar svg,.activityGrid svg{width:18px;height:18px}
-.activityGrid{gap:4px;max-height:min(42vh,280px);padding:6px}
-.activityGrid button{min-height:46px}
+.favGrid svg,.activityGrid>button svg{width:29px;height:29px}
+.editorToolbar{overflow:hidden;padding:4px}
+.editorToolbar button{flex:0 0 clamp(38px,calc((100vw - 15px)/8),48px);height:46px}
+.editorToolbar svg{width:24px;height:24px}
+.quickActivities{flex:1;min-width:0;display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.quickActivities button{flex-basis:clamp(38px,calc((100vw - 15px)/8),48px)}
+.quickActivities svg{width:26px;height:26px}
+.activityGrid{gap:8px;max-height:min(58vh,425px);padding:10px 12px}
+.activityGrid>button{min-height:74px;font-size:14px;gap:6px;border-radius:12px}
+.activityPanelHead{font-size:15px}
+.activityGrid .activityPanelHead button{font-size:14px;min-height:36px}
+.activityPanelHead svg{width:18px;height:18px}
 svg.act,svg.act *{stroke-width:var(--weight)!important}
 main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 .tab-settings h1{font-size:22px;font-weight:700;margin:0 0 18px;line-height:1.45}
@@ -147,16 +155,16 @@ function icon(n){
 const selectableTypes=activityTypes;
 const activityType=id=>activityTypes.find(a=>a[0]===id);
 const defaultFavorites=['drink','heart'];
-function cleanFavorites(value){return Array.isArray(value)?[...new Set(value.filter(id=>!!activityType(id)))].slice(0,5):defaultFavorites.slice()}
+function cleanFavorites(value){return Array.isArray(value)?[...new Set(value.filter(id=>!!activityType(id)))]:defaultFavorites.slice()}
 let favoriteActivities=defaultFavorites.slice();
 try{favoriteActivities=cleanFavorites(JSON.parse(Diary.loadFavoriteActivities()))}catch(e){}
 function saveFavorites(next){next=cleanFavorites(next);try{if(typeof Diary.saveFavoriteActivities==='function'&&Diary.saveFavoriteActivities(JSON.stringify(next))!=='ok')throw Error('save')}catch(e){notify('설정을 저장하지 못했습니다.');return false}favoriteActivities=next;renderActivityTools();renderFavoriteList();return true}
-function toggleFavoriteActivity(id){if(!activityType(id))return;if(favoriteActivities.includes(id))saveFavorites(favoriteActivities.filter(x=>x!==id));else if(favoriteActivities.length<5)saveFavorites(favoriteActivities.concat(id));else notify('최대 5개까지 선택할 수 있습니다.')}
+function toggleFavoriteActivity(id){if(!activityType(id))return;if(favoriteActivities.includes(id))saveFavorites(favoriteActivities.filter(x=>x!==id));else saveFavorites(favoriteActivities.concat(id))}
 function moveFavoriteActivity(id,delta){let a=favoriteActivities.slice(),i=a.indexOf(id),j=i+delta;if(i<0||j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];saveFavorites(a)}
 function renderFavoriteList(){
  let el=$('favoriteList');if(!el)return
  const cell=a=>`<button data-id="${a[0]}" onclick="toggleFavoriteActivity(this.dataset.id)">${icon(a[2])}${a[1]}</button>`
- el.innerHTML=`<div class="favoriteCount">${favoriteActivities.length}/5 · 길게 눌러 순서 변경</div>
+ el.innerHTML=`<div class="favoriteCount">${favoriteActivities.length}/${activityTypes.length} · 길게 눌러 순서 변경</div>
  <div class="favGrid selected">${favoriteActivities.map(id=>cell(activityType(id))).join('')}</div>
  <div class="favGrid">${activityTypes.filter(a=>!favoriteActivities.includes(a[0])).map(cell).join('')}</div>`
  if(!el.querySelectorAll)return
@@ -347,7 +355,7 @@ function focusEditor(){if(screen!=='editor'||!draft)return;let el=$('edText');if
 function hideEditorKeyboard(){if(typeof Diary.hideEditorKeyboard==='function')Diary.hideEditorKeyboard()}
 function resumeEditorKeyboard(){if(screen==='editor'&&draft&&!editorExpanded)focusEditor()}
 function toolActivity(a,grid=false){let selected=activitiesOf(draft).includes(a[0]);return '<button type="button" class="'+(selected?'chosen ':'')+(a[0]==='heart'?'heart':'')+'" aria-label="'+a[1]+'" aria-pressed="'+selected+'" onpointerdown="event.preventDefault()" onclick="toggleActivity(\''+a[0]+'\')">'+icon(a[2])+(grid?'<span>'+a[1]+'</span>':'')+'</button>'}
-function renderActivityTools(){let grid=$('activityGrid'),bar=$('editorToolbar');if(!grid||!bar)return;grid.classList.toggle('hidden',!editorExpanded);grid.innerHTML='<div class="activityPanelHead"><span>활동 선택</span><button onclick="openFavoriteDialog()">'+icon('edit')+'편집</button></div>'+selectableTypes.filter(a=>!favoriteActivities.includes(a[0])).map(a=>toolActivity(a,true)).join('');bar.innerHTML='<button aria-label="사진·동영상 첨부" onpointerdown="event.preventDefault()" onclick="Diary.pick()">'+icon('image')+'</button><button aria-label="위치" onpointerdown="event.preventDefault()" onclick="openLocationDialog()">'+icon('pin')+'</button><span class="toolDivider"></span>'+favoriteActivities.map(id=>toolActivity(activityType(id))).join('')+'<button class="'+(editorExpanded?'chosen':'')+'" aria-label="'+(editorExpanded?'키보드':'추가 활동')+'"  aria-expanded="'+editorExpanded+'" onpointerdown="event.preventDefault()" onclick="toggleActivityPanel()">'+(editorExpanded?'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h14M5 12h14M8 15h8"/></svg>':icon('more'))+'</button>'}
+function renderActivityTools(){let grid=$('activityGrid'),bar=$('editorToolbar');if(!grid||!bar)return;let offset=bar.querySelector?.('.quickActivities')?.scrollLeft||0;grid.classList.toggle('hidden',!editorExpanded);grid.innerHTML='<div class="activityPanelHead"><span>활동 선택</span><button onclick="openFavoriteDialog()">'+icon('edit')+'편집</button></div>'+selectableTypes.filter(a=>!favoriteActivities.includes(a[0])).map(a=>toolActivity(a,true)).join('');bar.innerHTML='<button aria-label="사진·동영상 첨부" onpointerdown="event.preventDefault()" onclick="Diary.pick()">'+icon('image')+'</button><button aria-label="위치" onpointerdown="event.preventDefault()" onclick="openLocationDialog()">'+icon('pin')+'</button><span class="toolDivider"></span><div class="quickActivities">'+favoriteActivities.map(id=>toolActivity(activityType(id))).join('')+'</div><button class="'+(editorExpanded?'chosen':'')+'" aria-label="'+(editorExpanded?'키보드':'추가 활동')+'"  aria-expanded="'+editorExpanded+'" onpointerdown="event.preventDefault()" onclick="toggleActivityPanel()">'+(editorExpanded?'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h14M5 12h14M8 15h8"/></svg>':icon('more'))+'</button>';let quick=bar.querySelector?.('.quickActivities');if(quick)quick.scrollLeft=offset}
 function toggleActivity(id){if(!draft||!selectableTypes.some(a=>a[0]===id))return;let a=Array.isArray(draft.activities)?draft.activities:[];draft.activities=a.includes(id)?a.filter(x=>x!==id):a.concat(id);renderActivityTools()}
 function returnToText(){if(editorExpanded){editorExpanded=false;renderActivityTools()}focusEditor()}
 function toggleActivityPanel(){if(editorExpanded)return returnToText();editorExpanded=true;$('edText').blur?.();hideEditorKeyboard();renderActivityTools()}
