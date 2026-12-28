@@ -32,8 +32,54 @@ public class MainActivity extends Activity {
  boolean validCoords(double lat,double lon){return !Double.isNaN(lat)&&!Double.isNaN(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat!=0||lon!=0);}
  String address(double lat,double lon){if(!validCoords(lat,lon))return "";try{java.util.List<android.location.Address> a=new android.location.Geocoder(this,Locale.KOREAN).getFromLocation(lat,lon,1);if(a!=null&&!a.isEmpty()&&a.get(0).getAddressLine(0)!=null)return a.get(0).getAddressLine(0);}catch(Exception ignored){}return "";}
  void emitLocation(String id,android.location.Location l){if(l==null||!validCoords(l.getLatitude(),l.getLongitude()))return;if(id.startsWith("pickmap-")){if(locationPicker!=null)locationPicker.gps(id,l.getLatitude(),l.getLongitude());return;}js("located("+JSONObject.quote(id)+","+l.getLatitude()+","+l.getLongitude()+",\"\")");new Thread(()->js("located("+JSONObject.quote(id)+","+l.getLatitude()+","+l.getLongitude()+","+JSONObject.quote(address(l.getLatitude(),l.getLongitude()))+")")).start();}
- void locationFailed(String id){if(id.startsWith("pickmap-")){if(locationPicker!=null)locationPicker.gpsFailed(id);}else msg("현재 위치를 확인할 수 없습니다. 위치 권한과 서비스를 확인하세요.");}
- void locate(String id){if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=0&&checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=0){pendingLocation=id;requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},44);return;}try{android.location.LocationManager lm=(android.location.LocationManager)getSystemService(LOCATION_SERVICE);String provider=checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==0&&lm.isProviderEnabled("gps")?"gps":"network";if(!lm.isProviderEnabled(provider)){locationFailed(id);return;}android.location.Location last=lm.getLastKnownLocation(provider);final boolean cached=last!=null&&System.currentTimeMillis()-last.getTime()<120000;if(cached)emitLocation(id,last);final boolean[] got={cached};android.location.LocationListener listener=new android.location.LocationListener(){public void onLocationChanged(android.location.Location l){got[0]=true;lm.removeUpdates(this);emitLocation(id,l);}public void onProviderEnabled(String p){}public void onProviderDisabled(String p){}public void onStatusChanged(String p,int st,Bundle b){}};lm.requestSingleUpdate(provider,listener,Looper.getMainLooper());new Handler(Looper.getMainLooper()).postDelayed(()->{lm.removeUpdates(listener);if(!got[0])locationFailed(id);},20000);}catch(Exception ignored){locationFailed(id);}}
+ boolean manualLocation(String id){
+  return id.startsWith("pickmap-")||id.startsWith("editloc-")||id.equals("map");
+ }
+ void locationFailed(String id){
+  if(id.startsWith("pickmap-")){if(locationPicker!=null)locationPicker.gpsFailed(id);}
+  else if(manualLocation(id))msg("현재 위치를 확인할 수 없습니다. 위치 권한과 서비스를 확인하세요.");
+ }
+ void locate(String id){
+  boolean precise=checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==0;
+  if(!precise&&checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=0){
+   if(!manualLocation(id))return;
+   pendingLocation=id;
+   requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},44);
+   return;
+  }
+  android.location.LocationManager lm=(android.location.LocationManager)getSystemService(LOCATION_SERVICE);
+  if(lm==null){locationFailed(id);return;}
+  // Indoors a recent network fix can be available even when GPS times out.
+  boolean[] done={false};
+  android.location.LocationListener listener=new android.location.LocationListener(){
+   public void onLocationChanged(android.location.Location l){
+    if(done[0])return;
+    done[0]=true;lm.removeUpdates(this);emitLocation(id,l);
+   }
+   public void onProviderEnabled(String p){}
+   public void onProviderDisabled(String p){}
+   public void onStatusChanged(String p,int st,Bundle b){}
+  };
+  android.location.Location recent=null;
+  boolean listening=false;
+  for(String provider:new String[]{"gps","network"}){
+   if(!precise&&provider.equals("gps"))continue;
+   try{
+    if(!lm.isProviderEnabled(provider))continue;
+    android.location.Location last=lm.getLastKnownLocation(provider);
+    if(last!=null&&System.currentTimeMillis()-last.getTime()<120000&&(recent==null||last.getTime()>recent.getTime()))recent=last;
+    lm.requestSingleUpdate(provider,listener,Looper.getMainLooper());listening=true;
+   }catch(IllegalArgumentException|SecurityException ignored){}
+  }
+  final android.location.Location fallback=recent;
+  if(fallback!=null)emitLocation(id,fallback);
+  if(!listening){if(fallback==null)locationFailed(id);return;}
+  new Handler(Looper.getMainLooper()).postDelayed(()->{
+   if(done[0])return;
+   done[0]=true;lm.removeUpdates(listener);
+   if(fallback==null)locationFailed(id);
+  },20000);
+ }
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==44&&pendingLocation!=null){String id=pendingLocation;pendingLocation=null;if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==0||checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==0)locate(id);else locationFailed(id);if(locationPicker==null||!locationPicker.active())js("resumeEditorKeyboard()");}if(r==45)openPicker();if(r==46)startNasBackup();}
  void openPicker(){
   hideEditorKeyboard();

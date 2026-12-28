@@ -219,3 +219,7 @@ assert.match(run('backupSettings=true;nasPanel()'),/이전 백업/);
 assert.match(run('nasPanel()'),/private.example/);
 assert.ok(run('activityTypes.every(a=>icon(a[2]).includes("--weight:"))'));
 console.log('PASS: v0.2.4 settings, retry, bytes, history and icon weights');
+c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,message:'NAS 주소를 확인하세요.'});
+assert.match(run('settings()'),/확인 필요/);assert.doesNotMatch(run('nasPanel()'),/연결됨/);
+c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true});
+assert.match(run('nasPanel()'),/nasSummary[\s\S]+연결됨[\s\S]+backupNow[\s\S]+지금 백업[\s\S]+<\/section><div class="backupMenu">/);
