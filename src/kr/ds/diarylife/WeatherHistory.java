@@ -31,10 +31,10 @@ final class WeatherHistory {
    if(cache.isFile()&&(archive||System.currentTimeMillis()-cache.lastModified()<900000L)){
     try{JSONObject value=hour(new JSONObject(new String(MainActivity.read(cache),java.nio.charset.StandardCharsets.UTF_8)),date,time,source);if(value!=null)return value;}catch(Exception ignored){}
    }
-   SharedPreferences limits=context.getSharedPreferences("weather_limits",0);long now=System.currentTimeMillis();String today=LocalDate.now().toString();int count=today.equals(limits.getString("day",""))?limits.getInt("count",0):0;
+   SharedPreferences limits=context.getSharedPreferences("weather_limits",0);long now=System.currentTimeMillis();String today=LocalDate.now().toString();synchronized(WeatherHistory.class){int count=today.equals(limits.getString("day",""))?limits.getInt("count",0):0;
    if(now<limits.getLong("pauseUntil",0))return delay(Math.max(30000L,limits.getLong("pauseUntil",0)-now),true);
    if(count>=800)return delay(3600000L,true);
-   limits.edit().putString("day",today).putInt("count",count+1).apply();
+   limits.edit().putString("day",today).putInt("count",count+1).apply();}
    HttpUrl url=new HttpUrl.Builder().scheme("https").host(archive?"archive-api.open-meteo.com":"api.open-meteo.com").addPathSegment("v1").addPathSegment(archive?"archive":"forecast").addQueryParameter("latitude",latText).addQueryParameter("longitude",lonText).addQueryParameter("hourly","temperature_2m,weather_code").addQueryParameter("start_date",date).addQueryParameter("end_date",date).addQueryParameter("timezone","auto").build();
    try(Response r=http.newCall(new Request.Builder().url(url).build()).execute()){
     if(r.code()==429){limits.edit().putLong("pauseUntil",now+3600000L).apply();return delay(3600000L,true);}
@@ -42,7 +42,7 @@ final class WeatherHistory {
     if(!r.isSuccessful()||r.body()==null)return delay(86400000L,false);
     String json=r.body().string();JSONObject root=new JSONObject(json);JSONObject result=hour(root,date,time,source);
     if(result==null)return delay(86400000L,false);
-    try(FileOutputStream out=new FileOutputStream(cache)){out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(IOException ignored){}
+    try{android.util.AtomicFile af=new android.util.AtomicFile(cache);synchronized(WeatherHistory.class){FileOutputStream out=af.startWrite();try{out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));af.finishWrite(out);}catch(IOException ex){af.failWrite(out);}}}catch(IOException ignored){}
     return result;
    }
   }catch(java.time.DateTimeException e){return delay(86400000L,false);}catch(Exception e){return delay(60000L,true);}

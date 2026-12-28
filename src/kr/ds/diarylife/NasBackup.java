@@ -52,47 +52,60 @@ final class NasBackup {
   String remoteHash(String path)throws Exception{try(Response r=request("GET",path,null)){if(r.code()==404)return "";require(r);try(InputStream in=r.body().byteStream()){return hash(in);}}}
   void putVerified(String path,RequestBody body,String sha)throws Exception{String tmp=path+".part-"+UUID.randomUUID();try{try(Response r=request("PUT",tmp,body)){require(r);}if(!sha.equals(remoteHash(tmp)))throw new DavError("파일 무결성 확인 실패");try(Response r=request("MOVE",tmp,null,"Destination",url(path).toString(),"Overwrite","T")){require(r);}}finally{remove(tmp);}}
  }
- static void connect(Context c,String url,String user,String pass)throws Exception{synchronized(LOCK){SharedPreferences p=prefs(c);Dav dav=new Dav(url,user,pass);dav.probe();String normalized=dav.base.toString();boolean same=p.getString("url","").equals(normalized)&&p.getString("user","").equals(user);SharedPreferences.Editor e=p.edit().putString("url",normalized).putString("user",user).putString("secret",encrypt(pass)).putBoolean("verified",true).putString("message","연결 확인 완료");if(!same)e.remove("last");e.commit();schedule(c);}}
- static void disconnect(Context c){if(running)return;prefs(c).edit().remove("secret").remove("url").remove("user").remove("last").remove("message").putBoolean("auto",false).putBoolean("verified",false).apply();schedule(c);}
- static boolean network(Context c){ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkCapabilities n=cm.getNetworkCapabilities(cm.getActiveNetwork());return n!=null&&(!wifi(c)||n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));}
- static void schedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(!configured(c)||!prefs(c).getBoolean("auto",false)){js.cancel(JOB);js.cancel(PERIODIC);return;}if(js.getPendingJob(PERIODIC)==null)js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).setPersisted(true).build());if(js.getPendingJob(JOB)!=null)return;js.schedule(new JobInfo.Builder(JOB,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(10000).setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build());}
+ static void connect(Context c,String url,String user,String pass)throws Exception{synchronized(LOCK){SharedPreferences p=prefs(c);Dav dav=new Dav(url,user,pass);dav.probe();String normalized=dav.base.toString();boolean same=p.getString("url","").equals(normalized)&&p.getString("user","").equals(user);SharedPreferences.Editor e=p.edit().putString("url",normalized).putString("user",user).putString("secret",encrypt(pass)).putBoolean("verified",true).putString("message","연결 확인 완료");if(!same)e.remove("last").remove("lastFingerprint");e.commit();schedule(c);}}
+ static void disconnect(Context c){if(running)return;prefs(c).edit().remove("secret").remove("url").remove("user").remove("last").remove("lastFingerprint").remove("message").putBoolean("auto",false).putBoolean("verified",false).apply();schedule(c);}
+ static boolean network(Context c){ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkCapabilities n=cm.getNetworkCapabilities(cm.getActiveNetwork());if(n==null)return false;if(!wifi(c)||n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return true;if(n.hasTransport(NetworkCapabilities.TRANSPORT_VPN))for(Network net:cm.getAllNetworks()){NetworkCapabilities nc=cm.getNetworkCapabilities(net);if(nc!=null&&nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))return true;}return false;}
+ static void schedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(!configured(c)||!prefs(c).getBoolean("auto",false)){js.cancel(JOB);js.cancel(PERIODIC);return;}if(js.getPendingJob(PERIODIC)==null)js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setPeriodic(24*60*60*1000L).setPersisted(true).build());if(js.getPendingJob(JOB)!=null)return;js.schedule(new JobInfo.Builder(JOB,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(60*60*1000L).setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build());}
  static void reschedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);js.cancel(JOB);js.cancel(PERIODIC);schedule(c);}
  static String hash(InputStream in)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");byte[] b=new byte[128*1024];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();d.update(b,0,n);}StringBuilder s=new StringBuilder();for(byte x:d.digest())s.append(String.format(Locale.US,"%02x",x&255));return s.toString();}
  static String hash(byte[] b)throws Exception{return hash(new ByteArrayInputStream(b));}
  static boolean safe(String n){return n.matches("[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+");}
- static class Item{String path;File file;byte[] bytes;Item(String p,File f){path=p;file=f;}Item(String p,byte[] b){path=p;bytes=b;}long size(){return file==null?bytes.length:file.length();}RequestBody body(){return file==null?RequestBody.create(bytes,BIN):RequestBody.create(file,BIN);}}
- static boolean run(Context c){
-  synchronized(LOCK){
-   if(!configured(c))return true;if(!network(c)){message(c,wifi(c)?"Wi-Fi 연결 대기":"네트워크 연결 대기");return false;}
-   running=true;progress=0;message(c,"백업 준비 중");
-   try{
-    SharedPreferences p=prefs(c);Dav dav=new Dav(p.getString("url",""),p.getString("user",""),password(c));
-    JSONObject manifest=dav.manifest();dav.directory("diaries/");dav.directory("photos/");dav.directory("videos/");
-    File data=new File(c.getFilesDir(),"diary"),media=new File(data,"media"),db=new File(data,"entries.json");
-    JSONArray entries=db.isFile()?new JSONArray(new String(MainActivity.read(db),"UTF-8")):new JSONArray();
-    LinkedHashMap<String,Item> items=new LinkedHashMap<>();
-    for(int i=0;i<entries.length();i++){
-     JSONObject e=entries.getJSONObject(i);String id=e.getString("id");if(!id.matches("[a-zA-Z0-9_-]+"))throw new DavError("일기 ID 형식 오류");
-     JSONArray ms=e.optJSONArray("media");if(ms!=null)for(int j=0;j<ms.length();j++){JSONObject m=ms.getJSONObject(j);String name=m.optString("name"),thumb=m.optString("thumb");if(!safe(name))throw new DavError("첨부 파일 이름 오류");File f=new File(media,name);if(!f.isFile())throw new DavError("첨부 원본이 없어 백업을 중단했습니다.");String path=("video".equals(m.optString("kind"))?"videos/":"photos/")+name;items.put(path,new Item(path,f));if(safe(thumb)&&new File(media,thumb).isFile())items.put("photos/"+thumb,new Item("photos/"+thumb,new File(media,thumb)));}
-     byte[] b=e.toString().getBytes("UTF-8");items.put("diaries/"+id+".json",new Item("diaries/"+id+".json",b));
+ static volatile boolean importing=false;
+ static Dav client(Context c)throws Exception{SharedPreferences p=prefs(c);return new Dav(p.getString("url",""),p.getString("user",""),password(c));}
+ static String encoded(String name){return new HttpUrl.Builder().scheme("https").host("example.invalid").addPathSegment(name).build().encodedPath().substring(1);}
+ static List<String> list(Context c,String folder)throws Exception{
+  Dav d=client(c);List<String> found=new ArrayList<>();HttpUrl target=d.url(folder);
+  try(Response r=d.request("PROPFIND",folder,RequestBody.create("<?xml version='1.0'?><propfind xmlns='DAV:'><prop><resourcetype/></prop></propfind>",MediaType.parse("application/xml")),"Depth","1")){
+   d.require(r);org.xmlpull.v1.XmlPullParser x=android.util.Xml.newPullParser();x.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES,true);x.setInput(r.body().byteStream(),"UTF-8");
+   for(int event=x.getEventType();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=x.nextToken()){
+    if(event==org.xmlpull.v1.XmlPullParser.DOCDECL)throw new IOException("WebDAV 응답 오류");
+    if(event==org.xmlpull.v1.XmlPullParser.START_TAG&&"DAV:".equals(x.getNamespace())&&"href".equals(x.getName())){
+     HttpUrl u=target.resolve(x.nextText());if(u==null||!target.scheme().equals(u.scheme())||!target.host().equals(u.host())||target.port()!=u.port())continue;
+     String prefix=target.encodedPath();if(!u.encodedPath().startsWith(prefix))continue;
+     String remaining=u.encodedPath().substring(prefix.length());if(remaining.isEmpty()||remaining.contains("/"))continue;
+     String name=u.pathSegments().get(u.pathSegments().size()-1);if(name.toLowerCase(Locale.ROOT).endsWith(".zip")&&!name.contains("/")&&!name.contains("\\")&&!name.startsWith(".")&&!found.contains(name))found.add(name);
     }
-    int count=0,changed=0;SharedPreferences hashes=c.getSharedPreferences("nas_hash_cache",0);SharedPreferences.Editor cache=hashes.edit();
-    for(Item item:items.values()){
-     if(Thread.currentThread().isInterrupted()||!network(c))throw new InterruptedIOException();
-     String cacheKey=item.file==null?"":item.file.getName()+":"+item.size()+":"+item.file.lastModified(),sha=cacheKey.isEmpty()?"":hashes.getString(cacheKey,"");
-     if(sha.isEmpty()){if(item.file!=null){try(InputStream in=new FileInputStream(item.file)){sha=hash(in);}cache.putString(cacheKey,sha);}else sha=hash(item.bytes);}
-     JSONObject old=manifest.optJSONObject(item.path);
-     if(old==null||!sha.equals(old.optString("sha256"))||old.optLong("size")!=item.size()){
-      if(!sha.equals(dav.remoteHash(item.path)))dav.putVerified(item.path,item.body(),sha);
-      JSONObject m=new JSONObject();m.put("sha256",sha);m.put("size",item.size());manifest.put(item.path,m);changed++;
-     }
-     progress=(int)(++count*100L/Math.max(1,items.size()));message(c,"백업 중 "+count+" / "+items.size());
-    }
-    cache.apply();
-    if(changed>0||items.isEmpty()){JSONObject j=new JSONObject();j.put("format",1);j.put("files",manifest);byte[] b=j.toString().getBytes("UTF-8");dav.putVerified("backup.json",RequestBody.create(b,BIN),hash(b));}
-    p.edit().putBoolean("verified",true).putString("last",new java.text.SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA).format(new Date())).putString("message","백업 완료 · 변경 "+changed+"개").apply();progress=100;return true;
-   }catch(Exception e){prefs(c).edit().putBoolean("verified",false).putString("message",error(e)).apply();return false;}
-   finally{running=false;activeCall=null;}
+   }
   }
+  Collections.sort(found,Collections.reverseOrder());return found;
+ }
+ static void download(Context c,String folder,String name,File out,BackupZip.Progress p)throws Exception{
+  Dav d=client(c);try(Response r=d.request("GET",folder+encoded(name),null)){d.require(r);long size=r.body().contentLength(),count=0;if(size>BackupZip.LIMIT||size>out.getUsableSpace())throw new IOException("저장 공간이 부족합니다.");try(InputStream in=r.body().byteStream();FileOutputStream os=new FileOutputStream(out)){byte[] b=new byte[256*1024];int n;while((n=in.read(b))!=-1){count+=n;if(count>BackupZip.LIMIT)throw new IOException("ZIP 용량 한도 초과");os.write(b,0,n);p.update(count,size,"NAS ZIP 다운로드");}os.getFD().sync();}if(size>=0&&count!=size)throw new IOException("다운로드가 완료되지 않았습니다.");}
+ }
+ static boolean run(Context c){return run(c,false);}
+ static boolean run(Context c,boolean manual){
+  synchronized(LOCK){if(running||importing)return false;if(!configured(c))return false;if(!network(c)){message(c,wifi(c)?"Wi-Fi 연결 대기":"네트워크 연결 대기");return false;}running=true;progress=0;}
+  File zip=null;String tmp=null;Dav dav=null;
+  try{
+   SharedPreferences p=prefs(c);File data=new File(c.getFilesDir(),"diary"),media=new File(data,"media"),db=new File(data,"entries.json");
+   byte[] raw;if(db.isFile()){try(FileInputStream in=new android.util.AtomicFile(db).openRead();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){MainActivity.copy(in,bytes);raw=bytes.toByteArray();}}else raw="[]".getBytes("UTF-8");
+   String favorites=c.getSharedPreferences("MainActivity",0).getString("favoriteActivities","[\"drink\",\"heart\"]");
+   String fingerprint=hash((hash(raw)+favorites).getBytes("UTF-8"));
+   if(!manual&&fingerprint.equals(p.getString("lastFingerprint","")))return true;
+   dav=client(c);dav.directory("Backup/");
+   zip=File.createTempFile("nas-backup-",".zip",c.getCacheDir());
+   message(c,"ZIP 만드는 중");JourneyBackup.write(new FileOutputStream(zip),new JSONArray(new String(raw,"UTF-8")),media,favorites,(done,total,phase)->{if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();progress=(int)(30*done/Math.max(1,total));});
+   if(!network(c))throw new InterruptedIOException();
+   String digest;try(InputStream in=new FileInputStream(zip)){digest=hash(in);}
+   String name="Backup/my-days-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+"-"+UUID.randomUUID().toString().substring(0,8)+".zip";
+   tmp=name+".part-"+UUID.randomUUID();final File source=zip;final Context ctx=c;
+   message(c,"NAS 업로드 중");RequestBody body=new RequestBody(){public MediaType contentType(){return BIN;}public long contentLength(){return source.length();}public void writeTo(okio.BufferedSink sink)throws IOException{try(InputStream in=new FileInputStream(source)){byte[] b=new byte[256*1024];long sent=0;int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted()||!network(ctx))throw new InterruptedIOException();sink.write(b,0,n);sent+=n;progress=30+(int)(45*sent/Math.max(1,source.length()));}}}};
+   try(Response r=dav.request("PUT",tmp,body)){dav.require(r);}
+   progress=75;message(c,"NAS 백업 무결성 확인 중");if(!digest.equals(dav.remoteHash(tmp)))throw new DavError("파일 무결성 확인 실패");
+   if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+   try(Response r=dav.request("MOVE",tmp,null,"Destination",dav.url(name).toString(),"Overwrite","F")){dav.require(r);}tmp=null;
+   p.edit().putBoolean("verified",true).putString("last",new java.text.SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA).format(new Date())).putString("lastFingerprint",fingerprint).putString("message","백업 완료").apply();progress=100;return true;
+  }catch(Exception e){message(c,e instanceof InterruptedIOException?"백업 중단 또는 연결 끊김":error(e));return false;}
+  finally{if(tmp!=null&&dav!=null)dav.remove(tmp);if(zip!=null)zip.delete();activeCall=null;running=false;}
  }
 }

@@ -30,7 +30,7 @@ assert.equal(run("storyItems(new Date(2024,1,29),[{date:'2023-03-01',time:'',med
 assert.equal(run("storyItems(new Date(2026,0,15),[{date:'2025-12-16',time:'',media:[]}])[0].period"),'30일 전');
 const html=fs.readFileSync(__dirname+'/assets/index.html','utf8');
 assert.ok(!html.includes('나의 일기</h1>'));
-assert.match(html,/<div class="logo" id="logo"><\/div><\/div>/);
+assert.match(html,/<div class="logo" id="logo"><\/div><span class="brandName">my days<\/span><\/div>/);
 assert.match(html,/nav\{[^}]*height:60px/);
 assert.match(html,/#add\{position:fixed;bottom:92px/);
 console.log('PASS: story periods/order/skips/30-day rollover/leap day/detail link/no-record hiding and layout');
@@ -151,7 +151,7 @@ assert.match(html,/\.editorToolbar\{display:flex/);
 assert.match(html,/일기를 삭제할까요\?/);
 assert.match(html,/\.deleteConfirm\{background:#F8E7E7;color:#B85555/);
 assert.ok(!html.includes("confirm('이 일기를 삭제할까요?')"));
-assert.match(run('settings()'),/v0\.2\.2<br>made by The Old Prince/);
+assert.match(run('settings()'),/v0\.2\.3<br>made by The Old Prince/);
 console.log('PASS: keyboard-first editor, legacy field preservation, multi-select, activity-only entry, date/location changes, delete and discard confirmation');
 console.log('PASS: unique-day month/year stats, first story, activity drilldown and entry badges');
 
@@ -200,3 +200,15 @@ assert.match(native,/MediaStore.ACTION_PICK_IMAGES/);
 assert.match(native,/loadEditorEntries\(\)/);assert.match(native,/"exercise".equals\(tag\)/);
 assert.match(picker,/a.locate\(gpsRequest\)/);assert.match(picker,/setOnCameraIdleListener/);
 console.log('PASS: v0.2.2 favorite limit/reorder/remove/save failure, legacy exercise cleanup, map cancel/stale/confirm and weather context');
+// v0.2.3 sports, brand and editor weather priority independently of the historical queue.
+assert.match(run("icon('cycling')"),/M21 13L15 19/);
+assert.match(run("icon('swimming')"),/M15 39L34 24/);
+assert.equal(run("activityStats([{date:'2026-12-28',activities:['cycling','swimming']}],'2026-12').counts.swimming"),1);
+let priorityRequests=[];c.Diary.fetchEditorWeather=(...args)=>priorityRequests.push(args);
+run("weatherPauseUntil=0;weatherFailures.clear();weatherPending={id:'old',token:900,key:'old'};editorWeatherPending=null;draft={id:'new-priority',date:today(),time:'12:00',lat:37.9,lon:127.8,media:[]};screen='editor';weatherRefresh()");
+assert.equal(priorityRequests.length,1);assert.equal(priorityRequests[0][0],'new-priority');
+c.priorityToken=priorityRequests[0][1];run("weatherResult('new-priority',priorityToken,{temp:4,code:0})");
+assert.equal(run('draft.weather.temp'),4);assert.equal(run('weatherPending.id'),'old');
+c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true});
+assert.match(run('nasPanel()'),/Diary.nasJourney/);assert.match(run('nasPanel()'),/Diary.nasRestore/);
+console.log('PASS: v0.2.3 activity icons/stats, header, priority weather, NAS actions');

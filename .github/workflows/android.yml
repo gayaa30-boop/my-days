@@ -33,7 +33,7 @@ jobs:
             echo "MAPS_API_KEY secret is missing."
             exit 1
           fi
-          gradle --no-daemon --console=plain assembleRelease
+          gradle --no-daemon --console=plain testReleaseUnitTest assembleRelease
       - name: Verify and encrypt APK for private delivery
         env:
           KEYSTORE_B64: ${{ secrets.DIARY_KEYSTORE_BASE64 }}

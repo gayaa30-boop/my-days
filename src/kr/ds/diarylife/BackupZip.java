@@ -14,7 +14,7 @@ final class BackupZip implements Closeable {
  final Map<String,ZipEntry> base=new HashMap<>();
  final Set<String> ambiguous=new HashSet<>();
  final long total;
- final boolean myDays;
+ final boolean myDays,compatible;
  BackupZip(File file)throws IOException{
   zip=new ZipFile(file);
   long size=0;
@@ -31,9 +31,10 @@ final class BackupZip implements Closeable {
     if(ext.equals("json"))journals.add(e);
     else if(JourneyImporter.image(ext)||JourneyImporter.video(ext)){String b=JourneyImporter.basename(n);if(base.put(b,e)!=null)ambiguous.add(b);}
    }
-   total=size;myDays=entries.containsKey("entries.json");
+   total=size;compatible=entries.containsKey(JourneyBackup.MARKER);myDays=compatible||entries.containsKey("entries.json");
+   if(compatible)for(String n:entries.keySet())if(!n.equals(JourneyBackup.MARKER)&&!NasBackup.safe(n))throw new IOException("My Days ZIP 경로 오류");
    if(!myDays&&journals.isEmpty())throw new IOException("지원하는 백업 형식이 아닙니다.");
-   if(myDays)for(String n:entries.keySet())if(!n.equals("entries.json")&&!n.matches("media/[a-zA-Z0-9_\\-]+\\.[a-zA-Z0-9]+"))throw new IOException("My Days 백업 형식이 아닙니다.");
+   if(myDays&&!compatible)for(String n:entries.keySet())if(!n.equals("entries.json")&&!n.matches("media/[a-zA-Z0-9_\\-]+\\.[a-zA-Z0-9]+"))throw new IOException("My Days 백업 형식이 아닙니다.");
   }catch(IOException|RuntimeException e){zip.close();throw e;}
  }
  ZipEntry attachment(ZipEntry journal,String name)throws IOException{

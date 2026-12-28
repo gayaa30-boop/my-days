@@ -1,5 +1,5 @@
-# My Days (나의하루) v0.2.2
-- 패키지: kr.ds.diarylife / versionCode 13 / minSdk 26 / targetSdk 35
+# My Days (나의하루) v0.2.3
+- 패키지: kr.ds.diarylife / versionCode 14 / minSdk 26 / targetSdk 35
 - 기존 v0.1.3 데이터 구조(entries.json, media), NAS 설정 및 원본 서명 유지.
 - Journey ZIP 가져오기: 설정에서 별도로 실행, 기존 자료에 추가, 원본 ID 기반 중복 건너뜀, 첨부 오류 시 배치 취소. HTML은 평문으로 표시하고 원본 JSON을 내부 보존. 영상 코덱 지원은 기기에 따라 다름. ZIP 압축 해제 최대 128GiB, Journey JSON당 16MiB, 500,000개 파일. 충분한 기기 저장 공간이 필요하며 나누어 가져오기를 권장.
 - 장소 화면 Google Maps SDK for Android: 사진 썸네일 및 위치 사진 클러스터, 전체/현재 위치, 확대/축소, 일기 목록 연결. Google Play 서비스 및 인터넷 필요. 일기와 사진 원본은 Google 지도에 업로드하지 않음. 지도 화면 위치/지도 요청은 지도 서비스에 전달됨.
@@ -58,3 +58,12 @@ node test-logic.cjs. 실제 기기 Google 지도 인증, GPS, 영상 재생, NAS
 - Compact 20dp icons on 36dp buttons, 16dp icon spacing, fixed photo/location and more buttons.
 - Android gallery-style Photo Picker (API 33+) for images/videos, multiple selection, no document picker. Older Samsung Gallery fallback. Device/provider availability and EXIF behavior require device test.
 - Native Google Maps location picker: center at current GPS, fixed center pin, pan to select, debounced reverse geocoding, recenter, cancel safely, confirm coordinates and refresh weather in the editor. Existing location or country overview when GPS unavailable; address may be unavailable offline.
+
+## v0.2.3 / versionCode 14
+- 현재 일기 위치의 날씨 우선 조회; 이전 기록 조회와 독립 실행.
+- 자전거, 수영 활동 및 my days 헤더.
+- Journey 형태의 ZIP (일기별 JSON 및 원본 첨부) + My Days 전용 복원 메타데이터. 기존 entries.json ZIP도 복원 가능.
+- NAS Journey/ ZIP 선택 가져오기, Backup/ ZIP 스냅샷 및 복원. 원본 폴더와 기존 백업을 수정하지 않음.
+- 수동 백업은 알림이 있는 dataSync 포그라운드 서비스, SHA-256 검증 후 새 이름으로 확정. 실패 시 최대 두 번 추가 시도. 시스템 시간 제한/강제 종료 시 중단 가능.
+- 자동 백업은 기존 설정 유지, 변경된 데이터만 새 스냅샷 저장 (최소 1시간 지연, 일일 정기 확인).
+- ZIP 생성 및 복원에 임시 저장 공간 필요; 실제 NAS 및 Journey 앱 상호 가져오기는 기기에서 검증 필요.
