@@ -122,6 +122,7 @@ public class MainActivity extends Activity {
   try{
    androidx.exifinterface.media.ExifInterface ex=new androidx.exifinterface.media.ExifInterface(f);
    String date=ex.getAttribute("DateTimeOriginal");
+   if(date==null)date=ex.getAttribute("DateTimeDigitized");
    if(date!=null&&date.matches("[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")){
     j.put("date",date.substring(0,10).replace(':','-'));j.put("time",date.substring(11,16));
    }

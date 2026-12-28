@@ -154,6 +154,7 @@ main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 #serverInfo{padding:0 16px 6px}
 #serverInfo div{font-size:14px;color:#546773;overflow-wrap:anywhere;padding:14px 0}
 .editNas{width:100%;height:46px;background:#dfedf4;border-radius:12px;font-size:15px;color:var(--accent);font-weight:600}
+@media(max-width:370px){.editorDate{font-size:14px}}
 </style></head><body><header id="head"><div class="brand" aria-label="My Days"><div class="logo" id="logo"></div><span class="brandName">my days</span></div><div class="grow"></div><button class="iconBtn" id="searchBtn" aria-label="검색"></button></header><main id="main"></main><button id="add" aria-label="새 일기" onclick="openEditor()"></button><nav id="nav"></nav><div id="toast" class="hidden"></div><div id="viewer" class="hidden"><img id="viewImg"><div id="viewVideo" class="hidden"><button onclick="playViewer()">동영상 재생</button></div><span id="viewCount"></span><button onclick="closeViewer()">닫기 ✕</button></div><dialog id="discardDialog" class="editorDialog" aria-labelledby="discardQuestion"><p id="discardQuestion">저장하지 않고 나갈까요?</p><div class="discardActions"><button type="button" class="secondary" autofocus onclick="closeDiscardDialog()">취소</button><button type="button" class="primary editorSave" onclick="leaveEditor()">나가기</button></div></dialog><dialog id="deleteDialog" class="editorDialog" aria-labelledby="deleteQuestion"><p id="deleteQuestion">일기를 삭제할까요?</p><div class="discardActions"><button class="secondary" autofocus onclick="closeEditorDialog('deleteDialog')">취소</button><button class="deleteConfirm" onclick="deleteEditedEntry()">삭제</button></div></dialog><dialog id="dateDialog" class="editorDialog" aria-labelledby="dateQuestion"><p id="dateQuestion">날짜 변경</p><input id="dateChoice" type="date" aria-label="일기 날짜"><div class="discardActions"><button class="secondary" onclick="dismissPopup('dateDialog')">취소</button><button class="editorSave" onclick="chooseEditorDate()">확인</button></div></dialog><dialog id="locationDialog" class="editorDialog" aria-labelledby="locationQuestion"><p id="locationQuestion">위치</p><div id="locationInfo"></div><div class="locChoices"><button onclick="refreshEditorLocation()"><span id="currentLocationIcon"></span>현재 위치</button><button onclick="openEditorMap()"><span id="mapLocationIcon"></span>위치 설정</button></div><button class="secondary" style="width:100%;margin-top:10px" onclick="closeEditorDialog('locationDialog')">닫기</button></dialog><dialog id="sourceChoice" class="editorDialog" aria-labelledby="sourceTitle" onclick="if(event.target===this)this.close()"><div><p id="sourceTitle"></p>
 <button onclick="chooseSource(false)">내 파일에서 ZIP 선택</button>
 <button id="remoteChoice" onclick="chooseSource(true)">NAS에서 선택</button>
@@ -426,11 +427,11 @@ function playViewer(){let m=mediaOf(find(viewerId))[viewerIndex];if(m&&m.kind===
 function closeViewer(){$('viewer').classList.add('hidden');$('viewImg').removeAttribute('src');viewerId=null}
 installDiarySwipe($('main'));
 bindSwipe($('viewer'),n=>{let max=mediaOf(find(viewerId)).length-1;viewerIndex=Math.max(0,Math.min(max,viewerIndex+n));renderViewer()},()=>viewerId!==null);
-let automaticPlace=null;let editorBaseline='',editorIsExisting=false,editorExpanded=false,editorFrom='tabs',editorDateChosen=false,editorLocationRequest='',editorLocationChanged=false,editorMapRequest='',locationSerial=0;
+let initialStamp=null,automaticPlace=null;let editorBaseline='',editorIsExisting=false,editorExpanded=false,editorFrom='tabs',editorDateChosen=false,editorLocationRequest='',editorLocationChanged=false,editorMapRequest='',locationSerial=0;
 function editorSnapshot(){if(!draft)return '';return JSON.stringify({date:draft.date,time:draft.time||'',text:$('edText').value.trim(),media:mediaOf(draft).map(m=>[m.name,m.kind,m.thumb]),activities:activitiesOf(draft)})}
 function editorDirty(){return !!draft&&(editorLocationChanged||editorSnapshot()!==editorBaseline)}
 function formattedEditorDate(d){let [y,m,day]=String(d).split('-');return y+'년 '+Number(m)+'월 '+Number(day)+'일'}
-function renderEditorDate(){let el=$('edDateLabel');if(el)el.textContent=formattedEditorDate(draft.date)}
+function renderEditorDate(){let el=$('edDateLabel');if(el)el.textContent=formattedEditorDate(draft.date)+(el.dataset?.photoTime?' · '+draft.time:'')}
 function focusEditor(){if(screen!=='editor'||!draft)return;let el=$('edText');if(el&&typeof el.focus==='function'){el.focus({preventScroll:true});if(typeof Diary.showEditorKeyboard==='function')Diary.showEditorKeyboard()}}
 function hideEditorKeyboard(){if(typeof Diary.hideEditorKeyboard==='function')Diary.hideEditorKeyboard()}
 function resumeEditorKeyboard(){if(screen==='editor'&&draft&&!editorExpanded)focusEditor()}
@@ -439,7 +440,7 @@ function renderActivityTools(){let grid=$('activityGrid'),bar=$('editorToolbar')
 function toggleActivity(id){if(!draft||!selectableTypes.some(a=>a[0]===id))return;let a=Array.isArray(draft.activities)?draft.activities:[];draft.activities=a.includes(id)?a.filter(x=>x!==id):a.concat(id);renderActivityTools()}
 function returnToText(){if(editorExpanded){editorExpanded=false;renderActivityTools()}focusEditor()}
 function toggleActivityPanel(){if(editorExpanded)return returnToText();editorExpanded=true;$('edText').blur?.();hideEditorKeyboard();renderActivityTools()}
-function openEditor(id,date){automaticPlace=null;let e=id?find(id):null;editorIsExisting=!!e;editorFrom=screen;editorExpanded=false;editorDateChosen=!!date||!!selectedDay;editorLocationRequest='';editorMapRequest='';editorLocationChanged=false;draft=e?JSON.parse(JSON.stringify(e)):{id:Date.now().toString(36)+Math.random().toString(36).slice(2),date:date||selectedDay||today(),time:new Date().toTimeString().slice(0,5),title:'',text:'',place:'',media:[],activities:[]};removeLegacyExercise(draft);if(!Array.isArray(draft.media))draft.media=[];delete draft.photoLocation;screen='editor';sub('<div class="editorTop"><button class="iconBtn" aria-label="뒤로" onclick="backAction()">'+icon('back')+'</button><button class="editorDate" id="edDateLabel" aria-label="날짜 변경" onclick="openDateDialog()">'+esc(formattedEditorDate(draft.date))+'</button>'+(editorIsExisting?'<button class="iconBtn editorDelete" aria-label="일기 삭제" onclick="openDeleteDialog()">'+icon('trash')+'</button>':'')+'<button class="editorSave" aria-label="저장" onclick="saveEditor()">'+icon('check')+'</button></div><div class="editorContent"><div id="edMeta"><div id="edWeather"></div><div id="edAddress" class="location hidden"></div></div><textarea onclick="returnToText()" id="edText" aria-label="일기" placeholder="오늘은 어떤 하루였나요?">'+esc(draft.text||'')+'</textarea><div class="attachment" id="attachments"></div></div><div class="editorTools"><div id="activityGrid" class="activityGrid hidden"></div><div id="editorToolbar" class="editorToolbar"></div></div>');$('main').className='editorPage';editorBaseline=editorSnapshot();renderAttach();renderAddress();renderActivityTools();weatherRefresh();focusEditor();if(!e&&typeof Diary.locate==='function')Diary.locate(draft.id)}
+function openEditor(id,date){automaticPlace=null;let e=id?find(id):null;editorIsExisting=!!e;editorFrom=screen;editorExpanded=false;editorDateChosen=!!date||!!selectedDay;editorLocationRequest='';editorMapRequest='';editorLocationChanged=false;draft=e?JSON.parse(JSON.stringify(e)):{id:Date.now().toString(36)+Math.random().toString(36).slice(2),date:date||selectedDay||today(),time:new Date().toTimeString().slice(0,5),title:'',text:'',place:'',media:[],activities:[]};removeLegacyExercise(draft);if(!Array.isArray(draft.media))draft.media=[];delete draft.photoLocation;initialStamp={date:draft.date,time:draft.time};screen='editor';sub('<div class="editorTop"><button class="iconBtn" aria-label="뒤로" onclick="backAction()">'+icon('back')+'</button><button class="editorDate" id="edDateLabel" aria-label="날짜 변경" onclick="openDateDialog()">'+esc(formattedEditorDate(draft.date))+'</button>'+(editorIsExisting?'<button class="iconBtn editorDelete" aria-label="일기 삭제" onclick="openDeleteDialog()">'+icon('trash')+'</button>':'')+'<button class="editorSave" aria-label="저장" onclick="saveEditor()">'+icon('check')+'</button></div><div class="editorContent"><div id="edMeta"><div id="edWeather"></div><div id="edAddress" class="location hidden"></div></div><textarea onclick="returnToText()" id="edText" aria-label="일기" placeholder="오늘은 어떤 하루였나요?">'+esc(draft.text||'')+'</textarea><div class="attachment" id="attachments"></div></div><div class="editorTools"><div id="activityGrid" class="activityGrid hidden"></div><div id="editorToolbar" class="editorToolbar"></div></div>');$('main').className='editorPage';editorBaseline=editorSnapshot();renderAttach();renderAddress();renderActivityTools();weatherRefresh();focusEditor();if(!e&&typeof Diary.locate==='function')Diary.locate(draft.id)}
 function renderAttach(){if(!$('attachments'))return;$('attachments').innerHTML=mediaOf(draft).map((m,i)=>'<div class="attach">'+pic(m)+'<button aria-label="첨부 삭제" onclick="removeAttachment('+i+')">×</button></div>').join('')}
 function shortEditorAddress(address){let raw=String(address||'').trim(),short=raw.replace(/^(?:대한민국|Republic of Korea|South Korea)[,\s]+/i,'').replace(/^(?:강원특별자치도|전북특별자치도|제주특별자치도|경기도|강원도|충청북도|충청남도|전라북도|전라남도|경상북도|경상남도)[,\s]+/,'').trim();return short||raw}
 function renderAddress(){let el=$('edAddress');if(el){let full=displayAddress(draft)||(draft.photoLocation?'사진 촬영 위치':'');el.innerHTML=full?icon('pin')+'<span title="'+esc(full)+'">'+esc(shortEditorAddress(full))+'</span>':'';el.classList.toggle('hidden',!full);syncEditorMeta()}}
@@ -447,47 +448,47 @@ function resetWeatherContext(){delete draft.weather;if(draft.journeyOriginal)dra
 function showEditorDialog(id){hideEditorKeyboard();let d=$(id);if(!d.open)d.showModal()}
 function closeEditorDialog(id,resume=true){let d=$(id);if(d&&d.open)d.close();if(resume)resumeEditorKeyboard()}
 function openDateDialog(){if(!draft)return;$('dateChoice').value=draft.date;showEditorDialog('dateDialog')}
-function chooseEditorDate(){let d=$('dateChoice').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;if(d!==draft.date){draft.date=d;editorDateChosen=true;resetWeatherContext();renderEditorDate();weatherRefresh()}closeEditorDialog('dateDialog')}
+function chooseEditorDate(){let d=$('dateChoice').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;editorDateChosen=true;if(d!==draft.date){draft.date=d;resetWeatherContext();renderEditorDate();weatherRefresh()}closeEditorDialog('dateDialog')}
 function openLocationDialog(){if(!draft)return;$('currentLocationIcon').innerHTML=icon('target');$('mapLocationIcon').innerHTML=icon('pin');$('locationInfo').textContent=displayAddress(draft)||(validLocation(draft)?'저장된 좌표가 있습니다.':'저장된 위치가 없습니다.');showEditorDialog('locationDialog')}
 function refreshEditorLocation(){if(!draft)return;editorLocationRequest='editloc-'+draft.id+'-'+(++locationSerial);delete draft.photoLocation;closeEditorDialog('locationDialog');if(typeof Diary.locate==='function'){Diary.locate(editorLocationRequest);notify('현재 위치 확인 중…')}}
 function openEditorMap(){if(!draft||typeof Diary.openLocationPicker!=='function'){notify('지도를 열 수 없습니다.');return}editorMapRequest='pickmap-'+draft.id+'-'+(++locationSerial);closeEditorDialog('locationDialog',false);Diary.openLocationPicker(editorMapRequest,validLocation(draft)?+draft.lat:0,validLocation(draft)?+draft.lon:0)}
 function locationPickerCancelled(id){if(id!==editorMapRequest)return;editorMapRequest='';resumeEditorKeyboard()}
 function locationPickerSelected(id,lat,lon,place){if(!draft||screen!=='editor'||id!==editorMapRequest||!validLocation({lat,lon}))return;editorMapRequest='';editorLocationRequest='editloc-'+draft.id+'-'+(++locationSerial);delete draft.photoLocation;located(editorLocationRequest,lat,lon,place);resumeEditorKeyboard()}
-function usePhotoPlace(photo){
- draft.lat=Number(photo.lat);draft.lon=Number(photo.lon)
- draft.place=displayAddress(photo);draft.photoLocation=photo.name||true
- resetWeatherContext();renderAddress()
+function syncPhotoMetadata(added=false){
+ if(editorIsExisting)return
+ const photos=draft.media.filter(m=>m.kind==='image')
+ const gps=photos.find(validLocation)
+ const source=gps||photos.find(m=>m.date||m.time)
+ const oldDate=draft.date,oldTime=draft.time
+ if(!editorDateChosen)draft.date=source?.date||initialStamp.date
+ draft.time=source?.time||initialStamp.time
+ const label=$('edDateLabel')
+ if(label?.dataset)label.dataset.photoTime=source?.time||''
+ renderEditorDate()
+ if(oldDate!==draft.date||oldTime!==draft.time)resetWeatherContext()
+ if(editorLocationRequest)return
+ if(gps){
+  if(!draft.photoLocation||draft.photoLocation!==gps.name){
+   draft.lat=Number(gps.lat);draft.lon=Number(gps.lon)
+   draft.place=displayAddress(gps);draft.photoLocation=gps.name||true
+   resetWeatherContext();renderAddress()
+  }
+ }else if(draft.photoLocation){
+  delete draft.photoLocation;delete draft.lat;delete draft.lon;draft.place=''
+  if(automaticPlace)Object.assign(draft,automaticPlace)
+  resetWeatherContext();renderAddress()
+ }else if(added)notify('사진에서 촬영 위치를 읽지 못해 기존 위치를 유지했습니다.')
 }
 function removeAttachment(index){
  const [removed]=draft.media.splice(index,1)
- if(removed&&draft.photoLocation===removed.name&&!editorLocationRequest){
-  const next=draft.media.find(x=>x.kind==='image'&&validLocation(x))
-  if(next)usePhotoPlace(next)
-  else{
-   delete draft.photoLocation;delete draft.lat;delete draft.lon;draft.place=''
-   if(automaticPlace)Object.assign(draft,automaticPlace)
-   resetWeatherContext();renderAddress()
-  }
-  weatherRefresh()
- }
- renderAttach()
+ if(removed?.kind==='image')syncPhotoMetadata()
+ renderAttach();weatherRefresh()
 }
 function picked(a,owner){
  if(!draft||screen!=='editor'||(owner&&draft.id!==owner)){notify('편집 화면을 다시 열어 첨부해주세요.');return}
- const photos=a.filter(x=>x.kind==='image'),first=photos[0]
- if(first&&!editorIsExisting){
-  if(!editorDateChosen&&!mediaOf(draft).some(x=>x.kind==='image')){
-   if(first.date)draft.date=first.date
-   if(first.time)draft.time=first.time
-   renderEditorDate()
-  }
-  if(!editorLocationRequest&&!draft.photoLocation){
-   const photo=photos.find(validLocation)
-   if(photo)usePhotoPlace(photo)
-   else notify('사진에서 촬영 위치를 읽지 못해 기존 위치를 유지했습니다.')
-  }
- }
- draft.media.push(...a);renderAttach();weatherRefresh();resumeEditorKeyboard()
+ draft.media.push(...a)
+ if(a.some(x=>x.kind==='image'))syncPhotoMetadata(true)
+ renderAttach();weatherRefresh();resumeEditorKeyboard()
 }
 function located(id,lat,lon,place){if(!validLocation({lat,lon}))return;if(id==='map'&&tab==='places'&&screen==='tabs'){if(typeof Diary.moveMap==='function')Diary.moveMap(lat,lon);return}if(draft&&screen==='editor'&&(id===draft.id||id===editorLocationRequest)){let manual=id===editorLocationRequest;if(!manual&&!editorLocationRequest)automaticPlace={lat,lon,place:place||''};if(manual||(!editorLocationRequest&&!draft.photoLocation)){let changed=!validLocation(draft)||Math.abs(+draft.lat-lat)>0.00001||Math.abs(+draft.lon-lon)>0.00001;if(changed){draft.place=place||'';if(manual){editorLocationChanged=true;resetWeatherContext()}}else if(place&&place!==draft.place){if(manual)editorLocationChanged=true;draft.place=place}draft.lat=lat;draft.lon=lon;renderAddress();weatherRefresh();if(manual&&place)notify('위치가 변경되었습니다.')}return}if(String(id).startsWith('editloc-'))return;let e=find(id);if(e&&typeof Diary.saveWeatherLocation==='function'&&(!validLocation(e)||(Math.abs(+e.lat-lat)<0.00001&&Math.abs(+e.lon-lon)<0.00001))){if(Diary.saveWeatherLocation(id,lat,lon,place||'')==='ok'){e.lat=lat;e.lon=lon;if(!e.place&&place)e.place=place;queueWeather(0)}}}
 function finishEditor(saved=false,deleted=false){hideEditorKeyboard();let from=editorFrom,id=draft?.id;draft=null;editorBaseline='';editorLocationRequest='';editorMapRequest='';if(from==='detail'&&!deleted&&find(id)){screen='detail';detailId=id;renderDetail();return}if(from==='detail'&&deleted&&returnTo==='activityList'){openActivityList(statsActivity);return}if(from==='day'&&selectedDay){openDay(selectedDay);return}screen='tabs';render()}
