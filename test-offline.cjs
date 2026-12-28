@@ -7,40 +7,32 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   await p.addInitScript(()=>{
    window.calls=[];
    window.Diary={load:()=>'[]',nasStatus:()=>JSON.stringify(window.state),nas:()=>calls.push('credentials'),exportBackup:()=>calls.push('save'),nasMode:mode=>{window.state.mode=mode;nasChanged()},
-    localJourney:()=>calls.push('journey'),localRestore:()=>calls.push('restore'),nasJourney:()=>calls.push('nasJourney'),nasRestore:()=>calls.push('nasRestore')};
+    importBackup:()=>calls.push('import'),nasImport:()=>calls.push('nasImport'),nasConnect:(...args)=>{calls.push('connect');window.state.configured=true;window.state.verified=true;nasConnectResult(true,'')}};
   });
   await p.route('http://localhost/index.html',r=>r.fulfill({path:process.argv[2]||'assets/index.html'}));
   await p.goto('http://localhost/index.html');
   for(const state of [{configured:false},{configured:true,verified:true,failed:true,message:'NAS 주소를 확인하세요.'},{configured:true,verified:true}]){
    await p.evaluate(s=>{window.state=s;calls.length=0;setTab('settings')},state);
-   assert.equal(await p.locator('.nasSummary button').count(),1);
-   for(const title of ['Journey 가져오기','백업 복원']){
-    await p.getByText(title,{exact:true}).first().click();
-    await p.click('#sourceChoice button:first-of-type');
-   }
-   assert.deepEqual(await p.evaluate(()=>calls),['journey','restore']);
+   await p.getByRole('button',{name:'가져오기',exact:true}).click();
+   await p.getByRole('button',{name:'내 파일에서 선택'}).click();
+   assert.equal(await p.evaluate(()=>calls.at(-1)),'import');
    if(state.configured){
-    await p.getByText('Journey 가져오기',{exact:true}).first().click();
-    await p.click('#remoteChoice');
-    assert.equal(await p.evaluate(()=>calls.at(-1)),'nasJourney');
+    await p.getByRole('button',{name:'NAS에서 선택'}).click();
+    assert.equal(await p.evaluate(()=>calls.at(-1)),'nasImport');
    }
-   await p.getByText('백업 설정',{exact:true}).click();
-   await p.getByRole('button',{name:'ZIP 백업 저장'}).click();
+   await p.getByRole('button',{name:'내보내기'}).click();
    assert.equal(await p.evaluate(()=>calls.at(-1)),'save');
-   assert.equal(await p.getByText('연결됨',{exact:true}).count(),0);
+   const automatic=p.getByRole('switch',{name:'자동 백업'});
    if(state.configured){
-    const automatic=p.getByRole('switch',{name:'항시'});
-    const manual=p.getByRole('switch',{name:'수동'});
-    await automatic.check();
-    await manual.check();
-    assert.ok(!await automatic.isChecked());
-    await manual.uncheck();
-    assert.ok(!await automatic.isChecked()&&!await manual.isChecked());
-    await p.click('.serverRow');
-    assert.ok(await p.isVisible('#serverInfo'));
-    assert.ok(!await p.evaluate(()=>calls.includes('credentials')));
-    await p.click('.editNas');
-    assert.equal(await p.evaluate(()=>calls.at(-1)),'credentials');
+    await automatic.check();assert.ok(await automatic.isChecked());
+    await automatic.uncheck();assert.ok(!await automatic.isChecked());
+    await p.click('.nasHeading');assert.ok(await p.isVisible('#serverInfo'));
+    await p.click('.editNas');assert.equal(await p.evaluate(()=>calls.at(-1)),'credentials');
+   }else{
+    assert.ok(await automatic.isDisabled());
+    assert.ok(await p.getByRole('button',{name:'지금 백업'}).isDisabled());
+    await p.click('.nasHeading');await p.fill('#nasUrlInput','https://example.invalid/MyDays/');await p.fill('#nasUserInput','test');await p.fill('#nasPassInput','test');
+    await p.getByRole('button',{name:'연결하기'}).click();assert.ok(!await p.isVisible('#nasLogin'));assert.ok(await automatic.isEnabled());
    }
   }
   await p.setViewportSize({width:320,height:460});

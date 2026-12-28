@@ -34,7 +34,7 @@ assert.match(html,/<div class="logo" id="logo"><\/div><span class="brandName">my
 assert.match(html,/nav\{[^}]*height:60px/);
 assert.match(html,/#add\{position:fixed;bottom:92px/);
 console.log('PASS: story periods/order/skips/30-day rollover/leap day/detail link/no-record hiding and layout');
-assert.doesNotMatch(run('settings()'),/onclick="Diary.exportBackup\(\)"/);
+assert.match(run('settings()'),/onclick="Diary.exportBackup\(\)"/);
 assert.ok(!run('settings()').includes('Journey ZIP 가져오기'));assert.ok(!run('settings()').includes('백업 파일 복원'));
 console.log('PASS: auto-detected unified backup action');
 
@@ -210,14 +210,22 @@ assert.equal(priorityRequests.length,1);assert.equal(priorityRequests[0][0],'new
 c.priorityToken=priorityRequests[0][1];run("weatherResult('new-priority',priorityToken,{temp:4,code:0})");
 assert.equal(run('draft.weather.temp'),4);assert.equal(run('weatherPending.id'),'old');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true});
-assert.match(run('nasPanel()'),/openSource\(true\)/);assert.match(run('nasPanel()'),/openSource\(false\)/);
-console.log('PASS: v0.2.3 activity icons/stats, header, priority weather, NAS actions');
+assert.match(run('nasPanel()'),/toggleImport/);
+assert.match(run('importExpanded=true;nasPanel()'),/Diary.importBackup/);
+assert.match(run('nasPanel()'),/Diary.nasImport/);
+assert.doesNotMatch(run('nasPanel()'),/Journey 가져오기|백업 복원|백업 설정|ZIP 백업 저장|Open-Meteo|수동/);
+console.log('PASS: unified import/export, settings and attribution moved');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,failed:true,total:1048576,sent:524288,history:'이전 백업',url:'private.example'});
 assert.match(run('settings()'),/재시도/);assert.match(run('nasPanel()'),/512.0 KB.*1.0 MB/);
 assert.doesNotMatch(run('nasPanel()'),/private.example/);
-assert.doesNotMatch(run('backupSettings=true;nasPanel()'),/이전 백업|연결됨/);
-assert.match(run('nasPanel()'),/ZIP 백업 저장/);
-assert.doesNotMatch(run('nasPanel()'),/private.example/);
+assert.match(run('serverExpanded=true;nasPanel()'),/private.example/);
+assert.match(run('nasPanel()'),/연결 정보 수정/);
+assert.match(run('nasPanel()'),/내보내기/);
+c.Diary.nasStatus=()=>JSON.stringify({configured:false});
+assert.match(run('nasPanel()'),/nasPassInput/);
+assert.match(run('nasPanel()'),/backupNow" disabled/);
+assert.match(run('nasPanel()'),/nasSwitch"  disabled/);
+run('nasConnectResult(true,"")');assert.equal(run('serverExpanded'),false);
 assert.ok(run('activityTypes.every(a=>icon(a[2]).includes("--weight:"))'));
 console.log('PASS: v0.2.4 settings, retry, bytes, history and icon weights');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,message:'NAS 주소를 확인하세요.'});

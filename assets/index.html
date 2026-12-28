@@ -153,11 +153,8 @@ main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 #serverInfo div{font-size:14px;color:#546773;overflow-wrap:anywhere;padding:14px 0}
 .editNas{width:100%;height:46px;background:#dfedf4;border-radius:12px;font-size:15px;color:var(--accent);font-weight:600}
 @media(max-width:370px){.editorDate{font-size:14px}}
-</style></head><body><header id="head"><div class="brand" aria-label="My Days"><div class="logo" id="logo"></div><span class="brandName">my days</span></div><div class="grow"></div><button class="iconBtn" id="searchBtn" aria-label="검색"></button></header><main id="main"></main><button id="add" aria-label="새 일기" onclick="openEditor()"></button><nav id="nav"></nav><div id="toast" class="hidden"></div><div id="viewer" class="hidden"><img id="viewImg"><div id="viewVideo" class="hidden"><button onclick="playViewer()">동영상 재생</button></div><span id="viewCount"></span><button onclick="closeViewer()">닫기 ✕</button></div><dialog id="discardDialog" class="editorDialog" aria-labelledby="discardQuestion"><p id="discardQuestion">저장하지 않고 나갈까요?</p><div class="discardActions"><button type="button" class="secondary" autofocus onclick="closeDiscardDialog()">취소</button><button type="button" class="primary editorSave" onclick="leaveEditor()">나가기</button></div></dialog><dialog id="deleteDialog" class="editorDialog" aria-labelledby="deleteQuestion"><p id="deleteQuestion">일기를 삭제할까요?</p><div class="discardActions"><button class="secondary" autofocus onclick="closeEditorDialog('deleteDialog')">취소</button><button class="deleteConfirm" onclick="deleteEditedEntry()">삭제</button></div></dialog><dialog id="dateDialog" class="editorDialog" aria-labelledby="dateQuestion"><p id="dateQuestion">날짜 변경</p><input id="dateChoice" type="date" aria-label="일기 날짜"><div class="discardActions"><button class="secondary" onclick="dismissPopup('dateDialog')">취소</button><button class="editorSave" onclick="chooseEditorDate()">확인</button></div></dialog><dialog id="locationDialog" class="editorDialog" aria-labelledby="locationQuestion"><p id="locationQuestion">위치</p><div id="locationInfo"></div><div class="locChoices"><button onclick="refreshEditorLocation()"><span id="currentLocationIcon"></span>현재 위치</button><button onclick="openEditorMap()"><span id="mapLocationIcon"></span>위치 설정</button></div><button class="secondary" style="width:100%;margin-top:10px" onclick="closeEditorDialog('locationDialog')">닫기</button></dialog><dialog id="sourceChoice" class="editorDialog" aria-labelledby="sourceTitle" onclick="if(event.target===this)this.close()"><div><p id="sourceTitle"></p>
-<button onclick="chooseSource(false)">내 파일에서 ZIP 선택</button>
-<button id="remoteChoice" onclick="chooseSource(true)">NAS에서 선택</button>
-<button onclick="this.closest('dialog').close()">취소</button></div></dialog>
-<dialog id="favoriteDialog" class="editorDialog" aria-labelledby="favoriteTitle"><p id="favoriteTitle">자주 쓰는 활동</p><div id="favoriteList"></div><button class="editorSave" style="width:100%;margin-top:12px" onclick="closeEditorDialog('favoriteDialog')">완료</button></dialog>
+.nasHeading{width:100%;text-align:left;padding:0;background:none;border:0;color:#253741}.nasHeading svg:last-child{width:17px;height:17px;color:#829092;flex:none}.nasHeading .offline{color:#879399}.expandRow svg:last-child{transform:rotate(90deg)}.expandRow[aria-expanded="true"] svg:last-child{transform:rotate(-90deg)}.nasSummary .backupMode{margin-top:12px;border-top:1px solid #e4e8eb;padding:13px 0 0;min-height:52px}.backupMode span{flex:1}.backupNow:disabled{opacity:.45}.nasSwitch:disabled{opacity:.45}.importOptions{background:#eff5f8;padding:0 10px}.importOptions .settingsRow{min-height:48px;color:#124e69;font-size:14px}.appInfo{padding:3px;color:#879399;font-size:14px}#nasLogin{display:grid;gap:8px;padding:12px 0 0}#nasLogin input{background:#eff5f8;border:1px solid #dce6eb;border-radius:10px;padding:10px;min-width:0;width:100%}#serverInfo{padding:0}
+</style></head><body><header id="head"><div class="brand" aria-label="My Days"><div class="logo" id="logo"></div><span class="brandName">my days</span></div><div class="grow"></div><button class="iconBtn" id="searchBtn" aria-label="검색"></button></header><main id="main"></main><button id="add" aria-label="새 일기" onclick="openEditor()"></button><nav id="nav"></nav><div id="toast" class="hidden"></div><div id="viewer" class="hidden"><img id="viewImg"><div id="viewVideo" class="hidden"><button onclick="playViewer()">동영상 재생</button></div><span id="viewCount"></span><button onclick="closeViewer()">닫기 ✕</button></div><dialog id="discardDialog" class="editorDialog" aria-labelledby="discardQuestion"><p id="discardQuestion">저장하지 않고 나갈까요?</p><div class="discardActions"><button type="button" class="secondary" autofocus onclick="closeDiscardDialog()">취소</button><button type="button" class="primary editorSave" onclick="leaveEditor()">나가기</button></div></dialog><dialog id="deleteDialog" class="editorDialog" aria-labelledby="deleteQuestion"><p id="deleteQuestion">일기를 삭제할까요?</p><div class="discardActions"><button class="secondary" autofocus onclick="closeEditorDialog('deleteDialog')">취소</button><button class="deleteConfirm" onclick="deleteEditedEntry()">삭제</button></div></dialog><dialog id="dateDialog" class="editorDialog" aria-labelledby="dateQuestion"><p id="dateQuestion">날짜 변경</p><input id="dateChoice" type="date" aria-label="일기 날짜"><div class="discardActions"><button class="secondary" onclick="dismissPopup('dateDialog')">취소</button><button class="editorSave" onclick="chooseEditorDate()">확인</button></div></dialog><dialog id="locationDialog" class="editorDialog" aria-labelledby="locationQuestion"><p id="locationQuestion">위치</p><div id="locationInfo"></div><div class="locChoices"><button onclick="refreshEditorLocation()"><span id="currentLocationIcon"></span>현재 위치</button><button onclick="openEditorMap()"><span id="mapLocationIcon"></span>위치 설정</button></div><button class="secondary" style="width:100%;margin-top:10px" onclick="closeEditorDialog('locationDialog')">닫기</button></dialog><dialog id="favoriteDialog" class="editorDialog" aria-labelledby="favoriteTitle"><p id="favoriteTitle">자주 쓰는 활동</p><div id="favoriteList"></div><button class="editorSave" style="width:100%;margin-top:12px" onclick="closeEditorDialog('favoriteDialog')">완료</button></dialog>
 <script>
 const I={book:'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5-10 11"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 3-1 3 3-1 3 3 2-3 2 1 3-3 3-3-1-2 3-2-3-3 1-3-3 1-3-3-2 3-2-1-3 3-3 3 1Z"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',plus:'<path d="M12 5v14M5 12h14"/>',left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',back:'<path d="m12 19-7-7 7-7M5 12h15"/>',play:'<path d="m8 5 12 7-12 7Z"/>',cloud:'<path d="M7 18h11a4 4 0 0 0 0-8h-1a6 6 0 0 0-11-1 4.5 4.5 0 0 0 1 9Z"/><path d="M12 16V9m-3 3 3-3 3 3"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',upload:'<path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5"/>'};const rawIcon=n=>((n==='cycling'||n==='swimming')?sportSvg[n]:'<svg viewBox="'+({boxing:'5 4 31 31',running:'0 0 40 40',ski:'2 1 36 36',plane:'0 0 48 48'}[n]||'0 0 24 24')+'" aria-hidden="true">'+I[n]+'</svg>');
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const localDate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');const today=()=>localDate(new Date());const label=d=>{let v=new Date(d+'T12:00:00');return (v.getMonth()+1)+'월 '+v.getDate()+'일 '+['일','월','화','수','목','금','토'][v.getDay()]+'요일'};let entries=[];try{entries=JSON.parse(Diary.load())}catch(e){}let tab='timeline',screen='tabs',month=new Date(),draft=null,query='',selectedDay=null,locationFilter=null,toastTimer,originalScroll=0;const mediaOf=e=>Array.isArray(e.media)?e.media:[];const originalSrc=m=>'/media/'+encodeURIComponent(/\.hei[cf]$/i.test(m.name)&&m.thumb?m.thumb:m.name);const src=m=>'/thumb/'+encodeURIComponent(m.thumb||(m.kind==='video'?'':m.name));const pic=m=>m&&(m.kind!=='video'||m.thumb)?'<img loading="lazy" decoding="async" src="'+esc(src(m))+'" alt="">':icon('play');const sort=a=>a.slice().sort((x,y)=>y.date.localeCompare(x.date)||(y.time||'').localeCompare(x.time||''));const find=id=>entries.find(e=>e.id===id);const persist=()=>{try{if(Diary.save(JSON.stringify(entries))==='ok')return true}catch(e){}notify('저장하지 못했습니다.');return false};const notify=t=>{$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),3500)};
@@ -233,7 +230,7 @@ function activityIcons(e){let ids=activitiesOf(e);return ids.length?'<span class
 function empty(type,title,desc){return '<div class="empty">'+icon(type)+'<strong>'+title+'</strong><p>'+desc+'</p></div>'}
 const navs=[['timeline','book','일기'],['calendar','calendar','달력'],['media','image','갤러리'],['places','pin','장소'],['settings','gear','설정']];
 $('logo').innerHTML='<svg viewBox="0 0 108 108" style="width:100%;height:100%"><g transform="translate(59 54) scale(1.3) translate(-52 -49)" stroke-width="3"><path stroke="#fff" d="M62 43V36Q62 32 58 32H35Q31 32 31 36V65Q31 69 35 69H45M31 43H62M40 28V36M53 28V36"/><path stroke="#FF4545" d="M59 70L49 60C42 51 54 46 59 54C64 46 76 51 69 60Z"/></g></svg>';$('searchBtn').innerHTML=icon('search');$('searchBtn').onclick=openSearch;$('add').innerHTML=icon('plus');
-function setTab(t){tab=t;screen='tabs';selectedDay=null;locationFilter=null;query='';render()}
+function setTab(t){if(t!=='settings'&&!nasConnecting)nasForm.pass='';tab=t;screen='tabs';selectedDay=null;locationFilter=null;query='';render()}
 function render(){if(screen!=='tabs'||tab!=='places')hideMap();const root=$('main');root.className=screen==='tabs'?'tab-'+tab:'';root.onscroll=null;$('head').classList.toggle('hidden',screen!=='tabs'||tab!=='timeline');$('nav').classList.toggle('hidden',screen!=='tabs');$('add').classList.toggle('hidden',screen!=='tabs'||tab!=='timeline');$('nav').innerHTML=navs.map(([id,ic,txt])=>'<button class="'+(id===tab?'selected':'')+'" onclick="setTab(\''+id+'\')"><span class="symbol">'+icon(ic)+'</span>'+txt+'</button>').join('');if(screen==='tabs'){if(tab==='timeline')root.innerHTML=timeline();else if(tab==='calendar')root.innerHTML=calendar();else if(tab==='media')root.innerHTML=mediaGrid();else if(tab==='places')root.innerHTML=places();else root.innerHTML=settings()}root.scrollTop=0;if(screen==='tabs'&&tab==='calendar')initCalendar();if(screen==='tabs'&&tab==='places')initMap();}
 function clockTime(time){if(!/^\d{2}:\d{2}$/.test(time||''))return time||'';let [h,m]=time.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')}
 function weatherName(c){return c===0?'맑음':c<=2?'구름 조금':c===3?'흐림':c<=48?'안개':c>=95?'뇌우':(c>=71&&c<=77||c>=85&&c<=86)?'눈':'비'}
@@ -321,80 +318,49 @@ function showCluster(ids){clusterIds=ids;screen='cluster';let keys=new Set(ids),
 function clusterRegionResult(serial,name){if(screen!=='cluster'||serial!==clusterSerial||!name)return;let title=name+' 일기';clusterTitleCache.set(JSON.stringify(clusterIds.slice().sort()),title);let h=$('main').querySelector('.editorhead h1');if(h)h.textContent=title}
 function openMapFor(e){if(!validLocation(e)){notify('저장된 좌표가 없습니다.');return}mapFocus=e;setTab('places')}
 function nasState(){try{return JSON.parse(Diary.nasStatus())}catch(e){return {}}}
-let backupSettings=false
+let serverExpanded=false,importExpanded=false,nasConnecting=false,nasConnectError='',nasForm={url:'',user:'',pass:''}
 function settings(){
- backupSettings=false
+ serverExpanded=false;importExpanded=false
  return '<div id="nasCard">'+nasPanel()+'</div>'
 }
 function bytesLabel(n){let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?1:0)+' '+['B','KB','MB','GB','TB'][i]}
-function openSource(journey){
- const d=$('sourceChoice')
- d.dataset.kind=journey?'journey':'restore'
- $('sourceTitle').textContent=journey?'Journey 가져오기':'백업 복원'
- $('remoteChoice').textContent=nasState().configured?'NAS에서 선택':'NAS 연결 설정'
- d.showModal()
+function toggleServerInfo(){serverExpanded=!serverExpanded;if(!serverExpanded&&!nasConnecting)nasForm.pass='';nasChanged()}
+function toggleImport(){importExpanded=!importExpanded;nasChanged()}
+function connectNasInline(){
+ if(nasConnecting)return
+ nasForm={url:$('nasUrlInput').value.trim(),user:$('nasUserInput').value.trim(),pass:$('nasPassInput').value}
+ if(!nasForm.url||!nasForm.user||!nasForm.pass){nasConnectError='서버 주소와 계정을 입력하세요.';nasChanged();return}
+ nasConnecting=true;nasConnectError='';nasChanged();Diary.nasConnect(nasForm.url,nasForm.user,nasForm.pass)
 }
-function chooseSource(remote){
- const d=$('sourceChoice'),journey=d.dataset.kind==='journey'
- d.close()
- if(!remote)return journey?Diary.localJourney():Diary.localRestore()
- if(!nasState().configured)return Diary.nas()
- return journey?Diary.nasJourney():Diary.nasRestore()
+function nasConnectResult(ok,message){
+ nasConnecting=false;nasConnectError=ok?'':message
+ if(ok){serverExpanded=false;nasForm={url:'',user:'',pass:''}}else nasForm.pass=''
+ nasChanged()
 }
 function nasPanel(){
- const n=nasState(), disabled=n.running?'disabled':''
+ const n=nasState(), disabled=n.running||nasConnecting?'disabled':''
  const failed=!n.running&&n.configured&&(n.failed||/주소를 확인|주소를 찾지|연결 실패|연결 끊김|권한 확인|응답 시간/.test(n.message||''))
  const good=n.verified&&!failed&&!n.running
  const state=n.running?'백업 중':failed?'확인 필요':good?'연결됨':n.configured?'확인 필요':'연결 안 됨'
- if(backupSettings)return nasOptions(n)
  const glyph=path=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
- const menu=(title,action,path)=>`<button class="settingsRow" ${disabled} onclick="${action}">${glyph(path)}<span>${title}</span>${icon('right')}</button>`
+ const menu=(title,action,path,expanded)=>`<button class="settingsRow ${expanded===undefined?'':'expandRow'}" ${disabled} ${expanded===undefined?'':'aria-expanded="'+expanded+'"'} onclick="${action}">${glyph(path)}<span>${title}</span>${icon('right')}</button>`
  return `<h1>설정</h1><section class="nasSummary nasCard">
- <div class="nasHeading">${glyph('M7.5 19a7 7 0 1 1 6.8-9H17a4.5 4.5 0 0 1 0 9Z')}<strong>NAS 백업</strong><span class="${good?'online':''}">${state}</span></div>
+ <button class="nasHeading expandRow" aria-expanded="${serverExpanded}" onclick="toggleServerInfo()">${glyph('M7.5 19a7 7 0 1 1 6.8-9H17a4.5 4.5 0 0 1 0 9Z')}<strong>NAS 백업</strong><span class="${good?'online':!n.configured?'offline':''}">${state}</span>${icon('right')}</button>
+ ${serverExpanded?(n.configured?`<div id="serverInfo"><div>${esc(n.url||'')}</div><button class="editNas" ${disabled} onclick="Diary.nas()">연결 정보 수정</button><button class="unlinkNas" ${disabled} onclick="if(confirm('NAS 연결을 해제할까요?'))Diary.nasDisconnect()">연결 해제</button></div>`:`<div id="nasLogin"><input id="nasUrlInput" aria-label="서버 주소" placeholder="https://NAS주소:5006/MyDays/" type="url" ${disabled} oninput="nasForm.url=this.value"><input id="nasUserInput" aria-label="아이디" placeholder="아이디" autocomplete="username" ${disabled} oninput="nasForm.user=this.value"><input id="nasPassInput" aria-label="비밀번호" placeholder="비밀번호" type="password" autocomplete="current-password" ${disabled} oninput="nasForm.pass=this.value"><button class="editNas" ${disabled} onclick="connectNasInline()">${nasConnecting?'확인 중…':'연결하기'}</button>${nasConnectError?'<p class="nasMessage">'+esc(nasConnectError)+'</p>':''}</div>`):''}
  <div class="lastBackup">최근 백업: ${n.last?esc(n.last)+' · 성공':'기록 없음'}</div>
  ${failed||n.running?'<div class="nasMessage">'+esc(n.message||'')+'</div>':''}
  ${n.running?'<progress max="100" value="'+Number(n.progress||0)+'"></progress>'+Number(n.progress||0)+'%':''}
  ${n.total?'<div class="transfer">전송 '+bytesLabel(n.sent||0)+' / 전체 '+bytesLabel(n.total)+'</div>':''}
- <button class="backupNow" ${disabled} onclick="${n.configured?'Diary.nasNow()':'Diary.nas()'}">${n.running?'백업 중…':failed?'NAS 재시도':n.configured?'지금 백업':'NAS 연결'}</button>
+ <label class="settingsRow backupMode"><span><strong>자동 백업</strong><small>Wi-Fi 우선 · 없으면 모바일 데이터</small></span><input type="checkbox" role="switch" aria-label="자동 백업" class="nasSwitch" ${n.mode==='always'?'checked':''} ${!n.configured||disabled?'disabled':''} onchange="Diary.nasMode(this.checked?'always':'')"></label>
+ <button class="backupNow" ${!n.configured||disabled?'disabled':''} onclick="Diary.nasNow()">${n.running?'백업 중…':failed?'NAS 재시도':'지금 백업'}</button>
  </section><div class="backupMenu">`+
- menu('Journey 가져오기','openSource(true)','M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4')+
- menu('백업 복원','openSource(false)','M3 3h18v5H3zM5 8v12h3m8 0h3V8M12 21V11m-4 4 4-4 4 4')+
- menu('백업 설정','backupSettings=true;nasChanged()','M3 5h4m4 0h10M9 3v4M3 12h11m4 0h3M16 10v4M3 19h5m4 0h9M10 17v4')+'</div><div class="version">v0.2.4<br>made by The Old Prince</div>'
-}
-function toggleServerInfo(button){
- const info=$('serverInfo')
- info.hidden=!info.hidden
- button.setAttribute('aria-expanded',String(!info.hidden))
- info.querySelector('div').textContent=info.hidden?'':nasState().url||''
-}
-function nasOptions(n){
- const toggle=(mode,label,description)=>`<label class="settingsRow backupMode">
- <span><strong>${label}</strong><small>${description}</small></span>
- <input type="checkbox" role="switch" aria-label="${label}" class="nasSwitch" ${n.mode===mode?'checked':''}
- onchange="Diary.nasMode(this.checked?'${mode}':'')">
- </label>`
- return `<div class="backupDetails">
- <header class="backupTitle"><button aria-label="설정으로 돌아가기" onclick="backupSettings=false;nasChanged()">${icon('back')}</button><h1>백업 설정</h1></header>
- <section><button class="settingsRow serverRow" ${n.configured?'aria-controls="serverInfo" aria-expanded="false" onclick="toggleServerInfo(this)"':'onclick="Diary.nas()"'}>
- ${icon('cloud')}<span><b>${n.configured?'NAS 연결 정보':'NAS 연결'}</b>${n.configured?'':'<em>서버 주소와 계정 등록</em>'}</span>
- ${icon('right')}</button>
- ${n.configured?`<div id="serverInfo" hidden><div></div>
- <button class="editNas" ${n.running?'disabled':''} onclick="Diary.nas()">연결 정보 수정</button>
- <button class="unlinkNas" ${n.running?'disabled':''} onclick="if(confirm('NAS 연결을 해제할까요?'))Diary.nasDisconnect()">연결 해제</button></div>`:''}</section>
- ${n.configured?`<h2>NAS 백업 방식</h2><section>
- ${toggle('always','항시','Wi-Fi 우선 · 없으면 모바일 데이터')}
- ${toggle('manual','수동','‘지금 백업’을 누를 때만')}
- </section>`:''}
- <h2>내 파일</h2>
- <section><button class="settingsRow" onclick="Diary.exportBackup()">${icon('download')}<span>ZIP 백업 저장</span>${icon('right')}</button>
- <button class="settingsRow" ${n.running?'disabled':''} onclick="Diary.importBackup()">${icon('upload')}<span>ZIP 가져오기</span>${icon('right')}</button></section>
-
- <div class="weatherCredit">날씨: Open-Meteo (CC BY 4.0)</div></div>`
+ menu('가져오기','toggleImport()','M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',importExpanded)+
+ (importExpanded?`<div class="importOptions"><button class="settingsRow" ${disabled} onclick="Diary.importBackup()">${icon('download')}<span>내 파일에서 선택</span>${icon('right')}</button><button class="settingsRow" ${disabled} onclick="${n.configured?'Diary.nasImport()':'serverExpanded=true;nasChanged()'}">${icon('cloud')}<span>NAS에서 선택</span>${icon('right')}</button></div>`:'')+
+ menu('내보내기','Diary.exportBackup()','M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4')+'</div><div class="version">v0.2.4<br>made by The Old Prince <button class="appInfo" aria-label="앱 정보" onclick="Diary.appInfo()">ⓘ</button></div>'
 }
 function nasChanged(){if(screen==='tabs'&&tab==='settings'&&$('nasCard')){let panel=nasPanel();if($('nasCard')._panel!==panel){
- const expanded=$('nasCard').querySelector?.('.serverRow[aria-expanded="true"]')
  $('nasCard').innerHTML=panel;$('nasCard')._panel=panel
- if(expanded&&$('serverInfo'))toggleServerInfo($('nasCard').querySelector('.serverRow'))
+ if($('nasUrlInput')){$('nasUrlInput').value=nasForm.url;$('nasUserInput').value=nasForm.user;$('nasPassInput').value=nasForm.pass}
 }}}
 if(typeof setInterval==='function')setInterval(()=>{nasChanged()},1000);
 function subhead(title,action=''){return '<div class="editorhead"><button class="iconBtn" aria-label="뒤로" onclick="backAction()">'+icon('back')+'</button><h1>'+title+'</h1>'+action+'</div>'}
@@ -496,14 +462,14 @@ function located(id,lat,lon,place){if(!validLocation({lat,lon}))return;if(id==='
 function finishEditor(saved=false,deleted=false){hideEditorKeyboard();let from=editorFrom,id=draft?.id;draft=null;editorBaseline='';editorLocationRequest='';editorMapRequest='';if(from==='detail'&&!deleted&&find(id)){screen='detail';detailId=id;renderDetail();return}if(from==='detail'&&deleted&&returnTo==='activityList'){openActivityList(statsActivity);return}if(from==='day'&&selectedDay){openDay(selectedDay);return}screen='tabs';render()}
 function saveEditor(){if(!draft)return;weatherRefresh();draft.text=$('edText').value.trim();let existing=find(draft.id);if(existing&&validWeather(existing.weather)&&!validWeather(draft.weather)&&existing.date===draft.date&&(existing.time||'')===(draft.time||'')&&weatherKey(existing,existing.date,existing.time)===weatherKey(draft,draft.date,draft.time)&&!editorLocationChanged){draft.weather=existing.weather;if(!existing.weatherContextChanged)delete draft.weatherContextChanged;}if(!draft.date){notify('날짜를 선택하세요.');return}if(!draft.title&&!draft.text&&!mediaOf(draft).length&&!activitiesOf(draft).length){notify('내용, 사진 또는 활동을 추가하세요.');return}draft.modifiedAt=Date.now();let saved={...draft};delete saved.photoLocation;let before=entries;entries=entries.filter(e=>e.id!==draft.id).concat([saved]);if(!persist()){entries=before;return}month=new Date(draft.date+'T12:00:00');finishEditor(true);queueWeather(0);notify('저장했습니다.')}
 function openDeleteDialog(){if(editorIsExisting&&draft&&find(draft.id))showEditorDialog('deleteDialog')}
-function deleteEditedEntry(){if(!editorIsExisting||!draft||!find(draft.id))return;let old=entries;entries=entries.filter(e=>e.id!==draft.id);if(!persist()){entries=old;return}closeEditorDialog('deleteDialog',false);finishEditor(false,true);notify('삭제했습니다.')}
+function deleteEditedEntry(){if(!editorIsExisting||!draft||!find(draft.id))return;let old=entries;entries=entries.filter(e=>e.id!==draft.id);if(!persist()){entries=old;return}closeEditorDialog('deleteDialog',false);finishEditor(false,true)}
 function closeDiscardDialog(){closeEditorDialog('discardDialog')}
 function leaveEditor(){closeEditorDialog('discardDialog',false);finishEditor()}
 function dismissPopup(id){
  if(id==='dateDialog'&&$('dateChoice').value!==draft.date&&!confirm('날짜 변경을 취소할까요?'))return
  closeEditorDialog(id)
 }
-function backAction(){if($('sourceChoice')?.open){$('sourceChoice').close();return}if(screen==='tabs'&&tab==='settings'&&backupSettings){backupSettings=false;nasChanged();return}if(screen==='editor'&&editorExpanded&&!$('favoriteDialog').open&&!$('locationDialog').open&&!$('deleteDialog').open&&!$('dateDialog').open){returnToText();return}for(let id of ['discardDialog','deleteDialog','dateDialog','locationDialog','favoriteDialog'])if($(id).open){dismissPopup(id);return}if(!$('viewer').classList.contains('hidden')){closeViewer();return}if(screen==='editor'){if(!editorDirty())finishEditor();else if(editorIsExisting)saveEditor();else showEditorDialog('discardDialog');return}draft=null;if(screen==='activityList'){openActivityStats(false);return}if(screen==='detail'&&returnTo==='activityList'){openActivityList(statsActivity);return}if(screen==='detail'&&returnTo==='day'&&selectedDay&&entries.filter(e=>e.date===selectedDay).length!==1){openDay(selectedDay);return}if(screen==='detail'&&returnTo==='cluster'){showCluster(clusterIds);return}if(screen==='detail'&&returnTo==='search'){openSearch();return}screen='tabs';render()}
+function backAction(){if(screen==='tabs'&&tab==='settings'&&(serverExpanded||importExpanded)){serverExpanded=false;importExpanded=false;nasForm.pass='';nasChanged();return}if(screen==='editor'&&editorExpanded&&!$('favoriteDialog').open&&!$('locationDialog').open&&!$('deleteDialog').open&&!$('dateDialog').open){returnToText();return}for(let id of ['discardDialog','deleteDialog','dateDialog','locationDialog','favoriteDialog'])if($(id).open){dismissPopup(id);return}if(!$('viewer').classList.contains('hidden')){closeViewer();return}if(screen==='editor'){if(!editorDirty())finishEditor();else if(editorIsExisting)saveEditor();else showEditorDialog('discardDialog');return}draft=null;if(screen==='activityList'){openActivityStats(false);return}if(screen==='detail'&&returnTo==='activityList'){openActivityList(statsActivity);return}if(screen==='detail'&&returnTo==='day'&&selectedDay&&entries.filter(e=>e.date===selectedDay).length!==1){openDay(selectedDay);return}if(screen==='detail'&&returnTo==='cluster'){showCluster(clusterIds);return}if(screen==='detail'&&returnTo==='search'){openSearch();return}screen='tabs';render()}
 for(let id of ['discardDialog','deleteDialog','dateDialog','locationDialog','favoriteDialog']){let d=$(id);if(d&&typeof d.addEventListener==='function')d.addEventListener('cancel',ev=>{ev.preventDefault();dismissPopup(id)})
  if(d&&id!=='deleteDialog')d.onclick=e=>{
   const r=d.getBoundingClientRect()

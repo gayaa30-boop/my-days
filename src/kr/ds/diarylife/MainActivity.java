@@ -205,21 +205,24 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void pick(String draftId){runOnUiThread(()->{pickingFor=draftId;if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)!=0&&(!getPreferences(0).getBoolean("mediaLocAsked",false)||shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_MEDIA_LOCATION))){getPreferences(0).edit().putBoolean("mediaLocAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION},45);}else openPicker();});}
   @JavascriptInterface public void share(String text){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"일기 공유"));});}
   @JavascriptInterface public void exportBackup(){runOnUiThread(()->{
-   if(Build.VERSION.SDK_INT>=29)saveLocalZip(null);
-   else systemZipPicker(EXPORT);
+   if(importing||NasBackup.running){msg("다른 작업이 진행 중입니다.");return;}
+   new AlertDialog.Builder(MainActivity.this).setTitle("내보내기").setMessage("일기와 첨부 파일을 ZIP으로 저장할까요?").setNegativeButton("취소",null).setPositiveButton("내보내기",(d,w)->{if(Build.VERSION.SDK_INT>=29)saveLocalZip(null);else systemZipPicker(EXPORT);}).show();
   });}
   @JavascriptInterface public void importBackup(){pickZip(IMPORT);}
   @JavascriptInterface public void localJourney(){pickZip(JOURNEY);}
   @JavascriptInterface public void localRestore(){pickZip(RESTORE_ZIP);}
   @JavascriptInterface public void play(String name){if(!name.matches("[a-zA-Z0-9_\\-]+\\.[a-zA-Z0-9]+"))return;runOnUiThread(()->{VideoView v=new VideoView(MainActivity.this);v.setVideoPath(new File(media,name).getAbsolutePath());MediaController c=new MediaController(MainActivity.this);v.setMediaController(c);AlertDialog d=new AlertDialog.Builder(MainActivity.this).setView(v).setPositiveButton("닫기",null).create();d.setOnDismissListener(x->v.stopPlayback());d.show();v.start();});}
+  @JavascriptInterface public void appInfo(){runOnUiThread(()->new AlertDialog.Builder(MainActivity.this).setTitle("앱 정보").setMessage("날씨: Open-Meteo (CC BY 4.0)\nhttps://open-meteo.com/").setPositiveButton("닫기",null).show());}
+  @JavascriptInterface public void nasConnect(String url,String user,String pass){runOnUiThread(()->{if(NasBackup.running||importing){js("nasConnectResult(false,\"다른 작업이 진행 중입니다.\")");return;}new Thread(()->{try{NasBackup.connect(MainActivity.this,url,user,pass);js("nasConnectResult(true,\"\")");}catch(Exception e){js("nasConnectResult(false,"+JSONObject.quote(NasBackup.error(e))+")");}}).start();});}
+  @JavascriptInterface public void nasImport(){runOnUiThread(()->nasFiles(""));}
   @JavascriptInterface public void nas(){runOnUiThread(()->nasDialog());}
   @JavascriptInterface public String nasStatus(){return NasBackup.status(MainActivity.this);}
   @JavascriptInterface public void nasMode(String mode){
-   NasBackup.setMode(MainActivity.this,mode);
+   if(NasBackup.configured(MainActivity.this))NasBackup.setMode(MainActivity.this,mode);
    js("nasChanged()");
   }
   @JavascriptInterface public void nasDisconnect(){runOnUiThread(()->{if(NasBackup.running){msg("백업 중에는 해제할 수 없습니다.");return;}NasBackup.disconnect(MainActivity.this);getPreferences(0).edit().remove("nasUrl").remove("nasUser").apply();js("nasChanged()");});}
-  @JavascriptInterface public void nasNow(){runOnUiThread(()->{if(NasBackup.running||importing)return;if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0&&!getPreferences(0).getBoolean("backupNotificationAsked",false)){getPreferences(0).edit().putBoolean("backupNotificationAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},46);return;}startNasBackup();});}
+  @JavascriptInterface public void nasNow(){runOnUiThread(()->{if(!NasBackup.configured(MainActivity.this)||NasBackup.running||importing)return;if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0&&!getPreferences(0).getBoolean("backupNotificationAsked",false)){getPreferences(0).edit().putBoolean("backupNotificationAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},46);return;}startNasBackup();});}
   @JavascriptInterface public void nasJourney(){runOnUiThread(()->nasFiles("Journey/"));}
   @JavascriptInterface public void nasRestore(){runOnUiThread(()->nasFiles("Backup/"));}
 
@@ -253,20 +256,27 @@ public class MainActivity extends Activity {
    js("nasChanged()");
   }
   new AlertDialog.Builder(this).setTitle("NAS에서 열 수 없습니다").setMessage(reason)
-   .setPositiveButton("내 파일에서 ZIP 선택",(v,w)->pickZip(folder.equals("Journey/")?JOURNEY:RESTORE_ZIP))
+   .setPositiveButton("내 파일에서 ZIP 선택",(v,w)->pickZip(IMPORT))
    .setNegativeButton("닫기",null).show();
  }
  void nasFiles(String folder){
   if(NasBackup.running||importing){msg("다른 작업이 진행 중입니다.");return;}
   ProgressDialog loading=ProgressDialog.show(this,"NAS","ZIP 목록 확인 중…",true,false);
-  new Thread(()->{try{List<String> files=NasBackup.list(this,folder);NasBackup.prefs(this).edit().putBoolean("verified",true).putBoolean("failed",false).putString("message","연결 확인 완료").apply();js("nasChanged()");runOnUiThread(()->{if(isFinishing()||isDestroyed())return;loading.dismiss();if(files.isEmpty()){msg("폴더에 ZIP 파일이 없습니다.");return;}new AlertDialog.Builder(this).setTitle(folder.equals("Journey/")?"Journey 가져오기":"NAS 백업 복원").setItems(files.toArray(new String[0]),(d,w)->nasDownload(folder,files.get(w))).setNegativeButton("취소",null).show();});}catch(Exception e){runOnUiThread(()->{loading.dismiss();nasFileError(e,folder);});}}).start();
+  new Thread(()->{try{
+   ArrayList<String> names=new ArrayList<>(),folders=new ArrayList<>(),labels=new ArrayList<>();Exception issue=null;int checked=0;
+   for(String f:new String[]{"Journey/","Backup/"})try{List<String> files=NasBackup.list(this,f);checked++;for(String name:files){names.add(name);folders.add(f);labels.add(f+name);}}catch(Exception e){issue=e;}
+   if(checked==0&&issue!=null)throw issue;
+   NasBackup.prefs(this).edit().putBoolean("verified",true).putBoolean("failed",false).putString("message","연결 확인 완료").apply();js("nasChanged()");
+   final boolean partial=checked<2;
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;loading.dismiss();if(names.isEmpty()){msg(partial?"일부 NAS 폴더를 열지 못했으며 ZIP 파일이 없습니다.":"ZIP 파일이 없습니다.");return;}new AlertDialog.Builder(this).setTitle(partial?"NAS 가져오기 (일부 폴더 확인 실패)":"NAS 가져오기").setItems(labels.toArray(new String[0]),(d,w)->nasDownload(folders.get(w),names.get(w))).setNegativeButton("취소",null).show();});
+  }catch(Exception e){runOnUiThread(()->{loading.dismiss();nasFileError(e,folder);});}}).start();
  }
  void nasDownload(String folder,String name){
   if(NasBackup.running||importing)return;synchronized(NasBackup.LOCK){if(NasBackup.running||NasBackup.importing)return;importing=true;NasBackup.importing=true;}
   ProgressDialog loading=new ProgressDialog(this);loading.setTitle("NAS ZIP 가져오기");loading.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);loading.setMax(100);loading.setIndeterminate(true);loading.setCancelable(false);
   java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean(false);loading.setButton(DialogInterface.BUTTON_NEGATIVE,"중단",(d,w)->{});loading.show();loading.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->cancel.set(true));
   new Thread(()->{File temp=null;try{temp=File.createTempFile("nas-import-",".zip",getCacheDir());final long[] last={0};NasBackup.download(this,folder,name,temp,(done,total,phase)->{if(cancel.get())throw new InterruptedIOException();long now=SystemClock.elapsedRealtime();if(now-last[0]<250)return;last[0]=now;runOnUiThread(()->{loading.setIndeterminate(total<=0);loading.setMessage(android.text.format.Formatter.formatFileSize(this,done)+(total>0?" / "+android.text.format.Formatter.formatFileSize(this,total):""));loading.setProgress(total<=0?0:(int)(done*100/total));});});
-   File ready=temp;temp=null;runOnUiThread(()->{loading.dismiss();synchronized(NasBackup.LOCK){importing=false;NasBackup.importing=false;if(isFinishing()||isDestroyed()){ready.delete();return;}startBackupImport(Uri.fromFile(ready),folder.equals("Journey/")?JOURNEY:RESTORE_ZIP);}});
+   File ready=temp;temp=null;runOnUiThread(()->{loading.dismiss();synchronized(NasBackup.LOCK){importing=false;NasBackup.importing=false;if(isFinishing()||isDestroyed()){ready.delete();return;}startBackupImport(Uri.fromFile(ready),IMPORT);}});
   }catch(Exception e){runOnUiThread(()->{loading.dismiss();importing=false;NasBackup.importing=false;if(cancel.get())msg("가져오기 중단");else nasFileError(e,folder);});}finally{if(temp!=null)temp.delete();}}).start();
  }
  int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -307,6 +317,27 @@ public class MainActivity extends Activity {
    if(!data.renameTo(old))throw new IOException("기존 데이터 보존 실패");if(!stage.renameTo(data)){if(!old.renameTo(data))throw new IOException("복원 실패. 기존 백업 폴더 보존됨");throw new IOException("복원 실패");}erase(old);if(favorites!=null)getPreferences(0).edit().putString("favoriteActivities",favorites).apply();
   }finally{erase(stage);}
  }
+ synchronized String mergeNative(BackupZip archive,BackupZip.Progress progress)throws Exception{
+  JSONArray incoming=archive.compatible?JourneyBackup.nativeEntries(archive,progress):new JSONArray(new String(archive.json(archive.entries.get("entries.json"),BackupZip.JSON_LIMIT,progress),java.nio.charset.StandardCharsets.UTF_8));
+  JSONArray current=new JSONArray(load());boolean empty=current.length()==0;Set<String> ids=new HashSet<>();for(int i=0;i<current.length();i++)ids.add(current.getJSONObject(i).getString("id"));
+  File stage=new File(getFilesDir(),"journey-stage-"+UUID.randomUUID());if(!stage.mkdirs())throw new IOException("임시 폴더 생성 실패");
+  Map<String,String> renamed=new HashMap<>();List<File> moved=new ArrayList<>();int added=0,skipped=0;long done=0;boolean committed=false;
+  try{
+   for(int i=0;i<incoming.length();i++){
+    JSONObject e=incoming.getJSONObject(i);String id=e.optString("id");if(!id.matches("[a-zA-Z0-9_-]+")||!e.optString("date").matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new IOException("일기 형식 오류");
+    if(!ids.add(id)){skipped++;continue;}
+    JSONArray m=e.optJSONArray("media");if(m!=null)for(int k=0;k<m.length();k++){JSONObject obj=m.getJSONObject(k);for(String key:new String[]{"name","thumb"}){String old=obj.optString(key);if(old.isEmpty()&&key.equals("thumb"))continue;if(!NasBackup.safe(old))throw new IOException("첨부 파일 이름 오류");
+     String name=renamed.get(old);if(name==null){ZipEntry z=archive.entries.get((archive.compatible?"":"media/")+old);if(z==null)throw new IOException("첨부 파일 누락");name=UUID.randomUUID()+old.substring(old.lastIndexOf('.'));File f=new File(stage,name);try(FileOutputStream os=new FileOutputStream(f)){archive.extract(z,os,BackupZip.LIMIT,done,archive.total,progress,"첨부 파일 확인 중");os.getFD().sync();}done+=z.getSize();renamed.put(old,name);}obj.put(key,name);
+    }}
+    current.put(e);added++;
+   }
+   String favorites=null;if(empty&&archive.compatible){JSONObject meta=new JSONObject(new String(archive.json(archive.entries.get(JourneyBackup.MARKER),1024*1024,progress),java.nio.charset.StandardCharsets.UTF_8));JSONArray f=meta.optJSONArray("favorites");if(f!=null&&f.length()<=16)favorites=f.toString();}
+   progress.update(archive.total,archive.total,"저장 중");
+   File[] files=stage.listFiles();if(files==null)throw new IOException("임시 파일 확인 실패");for(File f:files){File dest=new File(media,f.getName());if(dest.exists()||!f.renameTo(dest))throw new IOException("첨부 파일 저장 실패");moved.add(dest);}
+   atomic(db,current.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));committed=true;if(favorites!=null)getPreferences(0).edit().putString("favoriteActivities",favorites).apply();
+   return "추가된 일기 "+added+"개 · 중복 건너뜀 "+skipped+"개";
+  }finally{if(!committed)for(File f:moved)f.delete();erase(stage);}
+ }
  @Override protected void onActivityResult(int req,int result,Intent i){super.onActivityResult(req,result,i);if(result!=RESULT_OK||i==null){if(req==PICK)js("resumeEditorKeyboard()");return;}if(req==PICK){final String owner=pickingFor;ArrayList<Uri> uris=new ArrayList<>();if(i.getClipData()!=null)for(int n=0;n<i.getClipData().getItemCount();n++)uris.add(i.getClipData().getItemAt(n).getUri());else if(i.getData()!=null)uris.add(i.getData());new Thread(()->{JSONArray a=new JSONArray();int failed=0;for(Uri u:uris){File f=null;try{String type=getContentResolver().getType(u);boolean video=type!=null&&type.startsWith("video/");if(type==null||(!video&&!type.startsWith("image/")))throw new IOException();String id=UUID.randomUUID().toString();String ext=video?".mp4":type.contains("png")?".png":type.contains("webp")?".webp":type.contains("gif")?".gif":type.contains("heic")?".heic":type.contains("heif")?".heif":".jpg";f=new File(media,id+ext);try(InputStream in=attachmentStream(u,video);OutputStream out=new FileOutputStream(f)){copy(in,out);}String thumb="";if(video){try(MediaMetadataRetriever mm=new MediaMetadataRetriever()){mm.setDataSource(f.getAbsolutePath());Bitmap b=mm.getFrameAtTime();if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,85,o);}b.recycle();}}catch(Exception ignored){}}else if(ext.equals(".heic")||ext.equals(".heif")){try{Bitmap b=PhotoOrientation.decode(f,1024);if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,90,o);}b.recycle();}}catch(Exception ignored){}}JSONObject j=new JSONObject();j.put("name",f.getName());j.put("kind",video?"video":"image");j.put("thumb",thumb);if(!video)photoMetadata(f,j);a.put(j);}catch(Exception e){if(f!=null)f.delete();failed++;}}js("picked("+a.toString()+","+JSONObject.quote(owner)+")");if(failed>0)msg("일부 첨부 파일을 불러오지 못했습니다.");}).start();}else if(req==IMPORT||req==JOURNEY||req==RESTORE_ZIP||req==EXPORT){
   Uri selected=i.getData();
   if(selected==null)return;
@@ -319,34 +350,30 @@ public class MainActivity extends Activity {
   if(req==EXPORT)saveLocalZip(selected);else startBackupImport(selected,req);
  }}
  void saveLocalZip(Uri selected){
-  ProgressDialog dialog=ProgressDialog.show(this,"내 파일에 백업","ZIP 저장 중…",true,false);
+  synchronized(NasBackup.LOCK){if(NasBackup.running||NasBackup.importing||importing){msg("다른 작업이 진행 중입니다.");return;}importing=true;NasBackup.importing=true;}
+  ProgressDialog dialog=new ProgressDialog(this);dialog.setTitle("내보내기");dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);dialog.setMax(100);dialog.setIndeterminate(true);dialog.setMessage("ZIP 준비 중…");dialog.setCancelable(false);
+  java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean(false);
+  dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"취소",(d,w)->{});dialog.show();dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->{cancel.set(true);dialog.setMessage("안전하게 취소 중…");dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setEnabled(false);});
+  final long[] last={0};
   new Thread(()->{
-   String result;Uri target=selected;
-   ContentResolver resolver=getContentResolver();
-   boolean direct=selected==null&&Build.VERSION.SDK_INT>=29;
+   String result;Uri target=selected;ContentResolver resolver=getContentResolver();boolean direct=selected==null&&Build.VERSION.SDK_INT>=29;
    try{
-    if(direct){
-     ContentValues values=new ContentValues();
-     values.put("_display_name",zipName());
-     values.put("mime_type","application/zip");
-     values.put("relative_path",Environment.DIRECTORY_DOWNLOADS+"/My Days/");
-     values.put("is_pending",1);
-     target=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
-    }
+    if(direct){ContentValues values=new ContentValues();values.put("_display_name",zipName());values.put("mime_type","application/zip");values.put("relative_path",Environment.DIRECTORY_DOWNLOADS+"/My Days/");values.put("is_pending",1);target=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);}
     if(target==null)throw new IOException("다운로드 폴더에 파일을 만들 수 없습니다.");
     try(OutputStream out=resolver.openOutputStream(target,"w")){
      if(out==null)throw new IOException("저장할 파일을 열 수 없습니다.");
-     backup(out);
+     synchronized(this){JourneyBackup.write(out,new JSONArray(load()),media,getPreferences(0).getString("favoriteActivities","[\"drink\",\"heart\"]"),(done,total,phase)->{
+      if(cancel.get())throw new InterruptedIOException();long now=SystemClock.elapsedRealtime();if(now-last[0]<200&&done!=total)return;last[0]=now;int pct=total>0?(int)Math.min(99,done*100.0/total):0;
+      runOnUiThread(()->{if(!cancel.get()&&dialog.isShowing()){dialog.setIndeterminate(total<=0);dialog.setProgress(pct);dialog.setMessage(phase);}});
+     });}
     }
-    if(direct){
-     ContentValues ready=new ContentValues();ready.put("is_pending",0);
-     if(resolver.update(target,ready,null,null)!=1)throw new IOException("백업 파일 저장을 완료하지 못했습니다.");
-    }
+    if(cancel.get())throw new InterruptedIOException();
+    if(direct){ContentValues ready=new ContentValues();ready.put("is_pending",0);if(resolver.update(target,ready,null,null)!=1)throw new IOException("백업 파일 저장을 완료하지 못했습니다.");}
     result=direct?"내 파일 → 다운로드 → My Days에 저장했습니다.":"내 파일에 백업을 저장했습니다.";
    }catch(Exception e){
-    if(direct&&target!=null)try{resolver.delete(target,null,null);}catch(Exception ignored){}
-    result="저장 실패: "+e.getMessage();
-   }
+    boolean removed=target==null; if(target!=null)try{removed=resolver.delete(target,null,null)>0;}catch(Exception ignored){}
+    result=(cancel.get()?"내보내기를 취소했습니다.":"저장 실패: "+e.getMessage())+(removed?"":"\n미완성 파일을 내 파일에서 삭제하세요.");
+   }finally{importing=false;NasBackup.importing=false;NasBackup.schedule(this);}
    final String message=result;
    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){dialog.dismiss();msg(message);}});
   }).start();
@@ -377,15 +404,14 @@ public class MainActivity extends Activity {
      if(size>=0&&copied!=size)throw new IOException("ZIP 다운로드가 완료되지 않았습니다.");
      archive=new BackupZip(temp);
     }
-    if(mode==JOURNEY&&archive.myDays)throw new IOException("My Days 백업입니다. 백업 복원 메뉴에서 선택하세요.");
-    if(mode==RESTORE_ZIP&&!archive.myDays)throw new IOException("Journey 파일입니다. Journey 가져오기 메뉴에서 선택하세요.");
-    if(archive.myDays){
+    final boolean nativeBackup=archive.myDays;
+    {
      java.util.concurrent.CountDownLatch wait=new java.util.concurrent.CountDownLatch(1);java.util.concurrent.atomic.AtomicBoolean allow=new java.util.concurrent.atomic.AtomicBoolean(false);
-     runOnUiThread(()->{if(isFinishing()||isDestroyed()){wait.countDown();return;}new AlertDialog.Builder(this).setTitle("My Days 백업 복원").setMessage("현재 일기와 첨부 파일을 백업 내용으로 교체합니다. 계속할까요?").setNegativeButton("취소",(d,w)->wait.countDown()).setPositiveButton("복원",(d,w)->{allow.set(true);wait.countDown();}).setOnCancelListener(d->wait.countDown()).show();});
+     runOnUiThread(()->{if(isFinishing()||isDestroyed()){wait.countDown();return;}new AlertDialog.Builder(this).setTitle("가져오기 확인").setMessage(nativeBackup?"My Days 백업입니다. 기존 일기를 유지하고 새 일기만 추가합니다. 계속할까요?":"Journey 일기를 가져올까요? 같은 일기의 중복을 건너뜁니다.").setNegativeButton("취소",(d,w)->wait.countDown()).setPositiveButton("가져오기",(d,w)->{allow.set(true);wait.countDown();}).setOnCancelListener(d->wait.countDown()).show();});
      while(!wait.await(1,java.util.concurrent.TimeUnit.SECONDS)){if(cancel.get()||isFinishing()||isDestroyed())break;}
      if(!allow.get()||cancel.get())throw new InterruptedIOException("복원을 취소했습니다. 기존 데이터는 유지됩니다.");
-     restore(archive,progress);report="My Days 백업 복원 완료";success=true;
-    }else{
+    }
+    if(nativeBackup){report=mergeNative(archive,progress);success=true;}else{
      JourneyImporter.Result r;synchronized(this){r=JourneyImporter.run(archive,new File(getFilesDir(),"journey-stage-"+UUID.randomUUID()),media,new JSONArray(load()),a->atomic(db,a.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),progress);}
      report="추가된 일기 "+r.added+"개\n갱신 "+r.updated+"개 · 기기 변경 보존 "+r.conflicts+"개\n중복 건너뜀 "+r.skipped+"개\n사진 "+r.photos+"개 · 동영상 "+r.videos+"개";success=true;
     }

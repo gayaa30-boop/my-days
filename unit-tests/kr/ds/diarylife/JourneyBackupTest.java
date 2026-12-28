@@ -35,4 +35,12 @@ public class JourneyBackupTest {
   try(BackupZip read=new BackupZip(zip)){assertTrue(read.compatible);assertEquals(0,JourneyBackup.nativeEntries(read,(a,b,c)->{}).length());}
   zip.delete();
  }
+ @Test public void exportCanCancelBeforeMediaAndDuringMedia() throws Exception {
+  File dir=Files.createTempDirectory("mydays-cancel").toFile(),media=new File(dir,"media");assertTrue(media.mkdir());Files.write(new File(media,"photo.jpg").toPath(),new byte[512]);
+  JSONObject row=new JSONObject().put("id","test").put("date","2026-12-28").put("time","12:00").put("media",new JSONArray().put(new JSONObject().put("name","photo.jpg").put("kind","image")));
+  for(boolean during:new boolean[]{false,true}){
+   try{JourneyBackup.write(new ByteArrayOutputStream(),new JSONArray().put(row),media,"[]",(done,total,phase)->{if(!during||done>0)throw new InterruptedIOException();});fail("Cancel ignored");}catch(InterruptedIOException expected){}
+  }
+  assertTrue(new File(media,"photo.jpg").exists());
+ }
 }
