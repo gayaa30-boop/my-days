@@ -81,15 +81,56 @@ public class MainActivity extends Activity {
   },20000);
  }
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==44&&pendingLocation!=null){String id=pendingLocation;pendingLocation=null;if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==0||checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==0)locate(id);else locationFailed(id);if(locationPicker==null||!locationPicker.active())js("resumeEditorKeyboard()");}if(r==45)openPicker();if(r==46)startNasBackup();}
+ String pickingFor="";
  void openPicker(){
   hideEditorKeyboard();
-  // Android's gallery-style Photo Picker does not enter DocumentsUI or Google Drive.
-  if(Build.VERSION.SDK_INT>=33){try{Intent i=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);i.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX,Math.min(100,android.provider.MediaStore.getPickImagesMaxLimit()));i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);startActivityForResult(i,PICK);return;}catch(ActivityNotFoundException ignored){}}
-  // Older Samsung phones: use the local Gallery app, never ACTION_OPEN_DOCUMENT.
-  try{Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setPackage("com.sec.android.gallery3d");i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);startActivityForResult(i,PICK);return;}catch(ActivityNotFoundException ignored){}
-  try{Intent i=new Intent("android.provider.action.PICK_IMAGES");i.putExtra("android.provider.extra.PICK_IMAGES_MAX",100);i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);startActivityForResult(i,PICK);}catch(ActivityNotFoundException ex){msg("이 기기에서 사진 선택기를 사용할 수 없습니다.");js("resumeEditorKeyboard()");}
+  // Prefer the local Samsung Gallery. A system picker may return a redacted copy.
+  try{
+   Intent i=new Intent(Intent.ACTION_GET_CONTENT).setPackage("com.sec.android.gallery3d").setType("*/*");
+   i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
+   i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+   i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+   startActivityForResult(i,PICK);return;
+  }catch(ActivityNotFoundException|SecurityException ignored){}
+  try{
+   Intent i=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+   int limit=Build.VERSION.SDK_INT>=33?Math.min(100,android.provider.MediaStore.getPickImagesMaxLimit()):100;
+   i.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX,limit);
+   i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);startActivityForResult(i,PICK);
+  }catch(ActivityNotFoundException|SecurityException ex){msg("사진 선택기를 사용할 수 없습니다.");js("resumeEditorKeyboard()");}
  }
- void photoMetadata(File f,JSONObject j){try{android.media.ExifInterface ex=new android.media.ExifInterface(f.getAbsolutePath());String d=ex.getAttribute("DateTimeOriginal");if(d!=null&&d.matches("[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")){j.put("date",d.substring(0,10).replace(':','-'));j.put("time",d.substring(11,16));}float[] ll=new float[2];if(ex.getLatLong(ll)&&validCoords(ll[0],ll[1])){j.put("lat",(double)ll[0]);j.put("lon",(double)ll[1]);j.put("place",address(ll[0],ll[1]));}}catch(Exception ignored){}}
+ InputStream attachmentStream(Uri uri,boolean video)throws IOException{
+  ContentResolver resolver=getContentResolver();
+  if(!video&&Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)==0){
+   try{
+    Uri source=uri;
+    if(android.provider.DocumentsContract.isDocumentUri(this,uri)){
+     Uri mediaUri=android.provider.MediaStore.getMediaUri(this,uri);
+     if(mediaUri!=null)source=mediaUri;
+    }
+    if("media".equals(source.getAuthority())){
+     InputStream original=resolver.openInputStream(android.provider.MediaStore.setRequireOriginal(source));
+     if(original!=null)return original;
+    }
+   }catch(IOException|RuntimeException unavailable){/* Use the selected stream if the provider cannot supply the original. */}
+  }
+  InputStream selected=resolver.openInputStream(uri);
+  if(selected==null)throw new IOException("첨부 파일을 열 수 없습니다.");
+  return selected;
+ }
+ void photoMetadata(File f,JSONObject j){
+  try{
+   androidx.exifinterface.media.ExifInterface ex=new androidx.exifinterface.media.ExifInterface(f);
+   String date=ex.getAttribute("DateTimeOriginal");
+   if(date!=null&&date.matches("[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")){
+    j.put("date",date.substring(0,10).replace(':','-'));j.put("time",date.substring(11,16));
+   }
+   double[] point=ex.getLatLong();
+   if(point!=null&&validCoords(point[0],point[1])){
+    j.put("lat",point[0]);j.put("lon",point[1]);j.put("place",address(point[0],point[1]));
+   }
+  }catch(IOException|RuntimeException|JSONException ignored){}
+ }
  private final java.util.concurrent.ExecutorService geoExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
  private final java.util.concurrent.ExecutorService weatherExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
  private final java.util.concurrent.ExecutorService editorWeatherExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -160,7 +201,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String saveFavoriteActivities(String raw){try{JSONArray arr=new JSONArray(raw);if(arr.length()>16)return "error";return getPreferences(0).edit().putString("favoriteActivities",arr.toString()).commit()?"ok":"error";}catch(Exception e){return "error";}}
   @JavascriptInterface public void openLocationPicker(String id,double lat,double lon){runOnUiThread(()->locationPicker.show(id,lat,lon));}
   @JavascriptInterface public String save(String json){try{synchronized(MainActivity.this){new JSONArray(json);atomic(db,json.getBytes(java.nio.charset.StandardCharsets.UTF_8));prune(new JSONArray(json));}NasBackup.schedule(MainActivity.this);return "ok";}catch(Exception e){return "error";}}
-  @JavascriptInterface public void pick(){runOnUiThread(()->{if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)!=0&&!getPreferences(0).getBoolean("mediaLocAsked",false)){getPreferences(0).edit().putBoolean("mediaLocAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION},45);}else openPicker();});}
+  @JavascriptInterface public void pick(String draftId){runOnUiThread(()->{pickingFor=draftId;if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)!=0&&(!getPreferences(0).getBoolean("mediaLocAsked",false)||shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_MEDIA_LOCATION))){getPreferences(0).edit().putBoolean("mediaLocAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION},45);}else openPicker();});}
   @JavascriptInterface public void share(String text){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"일기 공유"));});}
   @JavascriptInterface public void exportBackup(){runOnUiThread(()->{
    if(Build.VERSION.SDK_INT>=29)saveLocalZip(null);
@@ -263,7 +304,7 @@ public class MainActivity extends Activity {
    if(!data.renameTo(old))throw new IOException("기존 데이터 보존 실패");if(!stage.renameTo(data)){if(!old.renameTo(data))throw new IOException("복원 실패. 기존 백업 폴더 보존됨");throw new IOException("복원 실패");}erase(old);if(favorites!=null)getPreferences(0).edit().putString("favoriteActivities",favorites).apply();
   }finally{erase(stage);}
  }
- @Override protected void onActivityResult(int req,int result,Intent i){super.onActivityResult(req,result,i);if(result!=RESULT_OK||i==null){if(req==PICK)js("resumeEditorKeyboard()");return;}if(req==PICK){ArrayList<Uri> uris=new ArrayList<>();if(i.getClipData()!=null)for(int n=0;n<i.getClipData().getItemCount();n++)uris.add(i.getClipData().getItemAt(n).getUri());else if(i.getData()!=null)uris.add(i.getData());new Thread(()->{JSONArray a=new JSONArray();int failed=0;for(Uri u:uris){File f=null;try{String type=getContentResolver().getType(u);boolean video=type!=null&&type.startsWith("video/");if(type==null||(!video&&!type.startsWith("image/")))throw new IOException();String id=UUID.randomUUID().toString();String ext=video?".mp4":type.contains("png")?".png":type.contains("webp")?".webp":type.contains("gif")?".gif":type.contains("heic")?".heic":type.contains("heif")?".heif":".jpg";f=new File(media,id+ext);Uri original=u;if(!video&&Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)==0){try{if(android.provider.DocumentsContract.isDocumentUri(this,u)){Uri m=android.provider.MediaStore.getMediaUri(this,u);if(m!=null)original=android.provider.MediaStore.setRequireOriginal(m);}else if("media".equals(u.getAuthority()))original=android.provider.MediaStore.setRequireOriginal(u);}catch(Exception ignored){}}InputStream input;try{input=getContentResolver().openInputStream(original);}catch(Exception ex){input=getContentResolver().openInputStream(u);}try(InputStream in=input;OutputStream out=new FileOutputStream(f)){copy(in,out);}String thumb="";if(video){try(MediaMetadataRetriever mm=new MediaMetadataRetriever()){mm.setDataSource(f.getAbsolutePath());Bitmap b=mm.getFrameAtTime();if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,85,o);}b.recycle();}}catch(Exception ignored){}}else if(ext.equals(".heic")||ext.equals(".heif")){try{Bitmap b=PhotoOrientation.decode(f,1024);if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,90,o);}b.recycle();}}catch(Exception ignored){}}JSONObject j=new JSONObject();j.put("name",f.getName());j.put("kind",video?"video":"image");j.put("thumb",thumb);if(!video)photoMetadata(f,j);a.put(j);}catch(Exception e){if(f!=null)f.delete();failed++;}}js("picked("+a.toString()+")");if(failed>0)msg("일부 첨부 파일을 불러오지 못했습니다.");}).start();}else if(req==IMPORT||req==JOURNEY||req==RESTORE_ZIP||req==EXPORT){
+ @Override protected void onActivityResult(int req,int result,Intent i){super.onActivityResult(req,result,i);if(result!=RESULT_OK||i==null){if(req==PICK)js("resumeEditorKeyboard()");return;}if(req==PICK){final String owner=pickingFor;ArrayList<Uri> uris=new ArrayList<>();if(i.getClipData()!=null)for(int n=0;n<i.getClipData().getItemCount();n++)uris.add(i.getClipData().getItemAt(n).getUri());else if(i.getData()!=null)uris.add(i.getData());new Thread(()->{JSONArray a=new JSONArray();int failed=0;for(Uri u:uris){File f=null;try{String type=getContentResolver().getType(u);boolean video=type!=null&&type.startsWith("video/");if(type==null||(!video&&!type.startsWith("image/")))throw new IOException();String id=UUID.randomUUID().toString();String ext=video?".mp4":type.contains("png")?".png":type.contains("webp")?".webp":type.contains("gif")?".gif":type.contains("heic")?".heic":type.contains("heif")?".heif":".jpg";f=new File(media,id+ext);try(InputStream in=attachmentStream(u,video);OutputStream out=new FileOutputStream(f)){copy(in,out);}String thumb="";if(video){try(MediaMetadataRetriever mm=new MediaMetadataRetriever()){mm.setDataSource(f.getAbsolutePath());Bitmap b=mm.getFrameAtTime();if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,85,o);}b.recycle();}}catch(Exception ignored){}}else if(ext.equals(".heic")||ext.equals(".heif")){try{Bitmap b=PhotoOrientation.decode(f,1024);if(b!=null){thumb=id+"_thumb.jpg";try(OutputStream o=new FileOutputStream(new File(media,thumb))){b.compress(Bitmap.CompressFormat.JPEG,90,o);}b.recycle();}}catch(Exception ignored){}}JSONObject j=new JSONObject();j.put("name",f.getName());j.put("kind",video?"video":"image");j.put("thumb",thumb);if(!video)photoMetadata(f,j);a.put(j);}catch(Exception e){if(f!=null)f.delete();failed++;}}js("picked("+a.toString()+","+JSONObject.quote(owner)+")");if(failed>0)msg("일부 첨부 파일을 불러오지 못했습니다.");}).start();}else if(req==IMPORT||req==JOURNEY||req==RESTORE_ZIP||req==EXPORT){
   Uri selected=i.getData();
   if(selected==null)return;
   if(!LocalZip.accepts(selected.getScheme(),selected.getAuthority(),selected.getPath())){

@@ -226,3 +226,22 @@ assert.match(run('nasPanel()'),/nasSummary[\s\S]+연결됨[\s\S]+backupNow[\s\S]
 run("saveFavorites(activityTypes.map(a=>a[0]))");
 assert.equal(savedFavorites.length,16);
 assert.equal(run("cleanFavorites(JSON.parse(JSON.stringify(favoriteActivities))).length"),16);
+// New drafts prefer the first usable photo coordinates, even in a later batch.
+run("openEditor();located(draft.id,37,127,'현재 위치');picked([{kind:'video',name:'v.mp4'},{kind:'image',name:'plain.jpg'}])");
+assert.equal(run("draft.place"),"현재 위치");
+run("picked([{kind:'image',name:'gps.jpg',lat:35,lon:129,place:'부산'}]);located(draft.id,37,127,'늦은 주소')");
+assert.equal(run('draft.place'),'부산');
+assert.equal(run('draft.lat'),35);
+run("openEditor();located(draft.id,37,127,'현재 위치');picked([{kind:'image',name:'plain.jpg'},{kind:'image',name:'gps.jpg',lat:34,lon:128}]);located(draft.id,38,127,'현재 주소')");
+assert.equal(run('draft.lat'),34);assert.equal(run('draft.place'),'');
+assert.match(el('edAddress').innerHTML,/사진 촬영 위치/);
+run("openEditor();editorLocationRequest='editloc-test';located(editorLocationRequest,35,127,'수동');picked([{kind:'image',name:'gps.jpg',lat:36,lon:128}])");
+assert.equal(run('draft.place'),'수동');
+run("picked([{kind:'image',name:'wrong.jpg',lat:37,lon:126}],'other-draft')");
+assert.equal(run('draft.media.length'),1);
+console.log('PASS: photo GPS priority, missing GPS, stale callbacks, manual override and draft ownership');
+run("openEditor();picked([{kind:'image',name:'no-gps.jpg'}])");
+assert.ok(!run("validLocation(draft)"));
+run("located(draft.id,37,127,'현재 위치');picked([{kind:'image',name:'one.jpg',lat:35,lon:128},{kind:'image',name:'two.jpg',lat:34,lon:126}]);removeAttachment(1)");
+assert.equal(run('draft.lat'),34);
+run("removeAttachment(1)");assert.equal(run("draft.place"),'현재 위치');
