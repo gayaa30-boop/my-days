@@ -34,7 +34,7 @@ assert.match(html,/<div class="logo" id="logo"><\/div><span class="brandName">my
 assert.match(html,/nav\{[^}]*height:60px/);
 assert.match(html,/#add\{position:fixed;bottom:92px/);
 console.log('PASS: story periods/order/skips/30-day rollover/leap day/detail link/no-record hiding and layout');
-assert.match(run('settings()'),/onclick="Diary.importBackup\(\)"/);
+assert.match(run('settings()'),/onclick="Diary.exportBackup\(\)"/);
 assert.ok(!run('settings()').includes('Journey ZIP 가져오기'));assert.ok(!run('settings()').includes('백업 파일 복원'));
 console.log('PASS: auto-detected unified backup action');
 
@@ -210,7 +210,7 @@ assert.equal(priorityRequests.length,1);assert.equal(priorityRequests[0][0],'new
 c.priorityToken=priorityRequests[0][1];run("weatherResult('new-priority',priorityToken,{temp:4,code:0})");
 assert.equal(run('draft.weather.temp'),4);assert.equal(run('weatherPending.id'),'old');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true});
-assert.match(run('nasPanel()'),/Diary.nasJourney/);assert.match(run('nasPanel()'),/Diary.nasRestore/);
+assert.match(run('nasPanel()'),/openSource\(true\)/);assert.match(run('nasPanel()'),/openSource\(false\)/);
 console.log('PASS: v0.2.3 activity icons/stats, header, priority weather, NAS actions');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,failed:true,total:1048576,sent:524288,history:'이전 백업',url:'private.example'});
 assert.match(run('settings()'),/재시도/);assert.match(run('nasPanel()'),/512.0 KB.*1.0 MB/);
