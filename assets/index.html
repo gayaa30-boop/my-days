@@ -129,7 +129,7 @@ main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 .favGrid.selected button{font-size:13px;min-height:68px}
 #sourceChoice{padding:20px 15px 12px}
 #sourceChoice p{margin-bottom:12px;font-size:18px;font-weight:600}
-#sourceChoice button,.localSave{display:block;width:100%;border-radius:12px;font-size:16px;min-height:48px;color:var(--accent);font-weight:550;background:#eef5f8;margin-top:8px}
+#sourceChoice button{display:block;width:100%;border-radius:12px;font-size:16px;min-height:48px;color:var(--accent);font-weight:550;background:#eef5f8;margin-top:8px}
 #sourceChoice button:first-of-type{background:#d6e8f1}
 #sourceChoice button:last-child{background:white;color:var(--muted)}
 .backupDetails h3{margin:14px;font-size:16px}
@@ -144,12 +144,10 @@ main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 .backupDetails .settingsRow svg:last-child{color:#85959e;width:17px}
 .backupDetails .serverRow{padding:17px 16px}
 .serverRow em{display:block;color:#627782;font:normal 13px/1.5 system-ui;margin-top:4px}
-.serverRow small{color:#976024;font-size:13px}
-.serverRow small.nasGood{color:#267b65}
 .unlinkNas{display:block;width:100%;height:46px;color:#ac4141;font-size:14px}
-.backupLog div{padding:16px;border-bottom:1px solid var(--line);font-size:14px;color:#586c76}
-.backupLog div:last-child{border:none}
 .backupDetails .weatherCredit{margin-top:10px}
+.backupMode small{display:block;margin-top:3px;color:#627782}
+.backupMode .nasSwitch{flex:none}
 .serverRow[aria-expanded="true"] svg:last-child{transform:rotate(90deg)}
 #serverInfo{padding:0 16px 6px}
 #serverInfo div{font-size:14px;color:#546773;overflow-wrap:anywhere;padding:14px 0}
@@ -348,17 +346,16 @@ function nasPanel(){
  const failed=!n.running&&n.configured&&(n.failed||/주소를 확인|주소를 찾지|연결 실패|연결 끊김|권한 확인|응답 시간/.test(n.message||''))
  const good=n.verified&&!failed&&!n.running
  const state=n.running?'백업 중':failed?'확인 필요':good?'연결됨':n.configured?'확인 필요':'연결 안 됨'
- if(backupSettings)return nasOptions(n,state,good)
+ if(backupSettings)return nasOptions(n)
  const glyph=path=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
  const menu=(title,action,path)=>`<button class="settingsRow" ${disabled} onclick="${action}">${glyph(path)}<span>${title}</span>${icon('right')}</button>`
  return `<h1>설정</h1><section class="nasSummary nasCard">
  <div class="nasHeading">${glyph('M7.5 19a7 7 0 1 1 6.8-9H17a4.5 4.5 0 0 1 0 9Z')}<strong>NAS 백업</strong><span class="${good?'online':''}">${state}</span></div>
- <div class="lastBackup">최근 백업: ${esc(n.last||'기록 없음')}</div>
+ <div class="lastBackup">최근 백업: ${n.last?esc(n.last)+' · 성공':'기록 없음'}</div>
  ${failed||n.running?'<div class="nasMessage">'+esc(n.message||'')+'</div>':''}
  ${n.running?'<progress max="100" value="'+Number(n.progress||0)+'"></progress>'+Number(n.progress||0)+'%':''}
  ${n.total?'<div class="transfer">전송 '+bytesLabel(n.sent||0)+' / 전체 '+bytesLabel(n.total)+'</div>':''}
  <button class="backupNow" ${disabled} onclick="${n.configured?'Diary.nasNow()':'Diary.nas()'}">${n.running?'백업 중…':failed?'NAS 재시도':n.configured?'지금 백업':'NAS 연결'}</button>
- <button class="localSave" onclick="Diary.exportBackup()">내 파일에 ZIP 백업 저장</button>
  </section><div class="backupMenu">`+
  menu('Journey 가져오기','openSource(true)','M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4')+
  menu('백업 복원','openSource(false)','M3 3h18v5H3zM5 8v12h3m8 0h3V8M12 21V11m-4 4 4-4 4 4')+
@@ -370,23 +367,28 @@ function toggleServerInfo(button){
  button.setAttribute('aria-expanded',String(!info.hidden))
  info.querySelector('div').textContent=info.hidden?'':nasState().url||''
 }
-function nasOptions(n,state,good){
- const toggle=(label,action,checked)=>`<label class="settingsRow"><span>${label}</span><input type="checkbox" class="nasSwitch" ${checked?'checked':''} onchange="Diary.${action}(this.checked)"></label>`
- const history=(n.history||'').split('\n').filter(Boolean)
+function nasOptions(n){
+ const toggle=(mode,label,description)=>`<label class="settingsRow backupMode">
+ <span><strong>${label}</strong><small>${description}</small></span>
+ <input type="checkbox" role="switch" aria-label="${label}" class="nasSwitch" ${n.mode===mode?'checked':''}
+ onchange="Diary.nasMode(this.checked?'${mode}':'')">
+ </label>`
  return `<div class="backupDetails">
  <header class="backupTitle"><button aria-label="설정으로 돌아가기" onclick="backupSettings=false;nasChanged()">${icon('back')}</button><h1>백업 설정</h1></header>
  <section><button class="settingsRow serverRow" ${n.configured?'aria-controls="serverInfo" aria-expanded="false" onclick="toggleServerInfo(this)"':'onclick="Diary.nas()"'}>
- ${icon('cloud')}<span><b>NAS 연결</b><em>${n.configured?'연결 정보 보기':'서버 주소와 계정 등록'}</em></span>
- <small class="${good?'nasGood':''}">${state}</small>${icon('right')}</button>
+ ${icon('cloud')}<span><b>${n.configured?'NAS 연결 정보':'NAS 연결'}</b>${n.configured?'':'<em>서버 주소와 계정 등록</em>'}</span>
+ ${icon('right')}</button>
  ${n.configured?`<div id="serverInfo" hidden><div></div>
  <button class="editNas" ${n.running?'disabled':''} onclick="Diary.nas()">연결 정보 수정</button>
  <button class="unlinkNas" ${n.running?'disabled':''} onclick="if(confirm('NAS 연결을 해제할까요?'))Diary.nasDisconnect()">연결 해제</button></div>`:''}</section>
- ${n.configured?`<h2>자동 백업</h2><section>${toggle('NAS에 자동 백업','nasAuto',n.auto)}${toggle('Wi-Fi에서만 백업','nasWifi',n.wifi)}</section>`:''}
+ ${n.configured?`<h2>NAS 백업 방식</h2><section>
+ ${toggle('always','항시','Wi-Fi 우선 · 없으면 모바일 데이터')}
+ ${toggle('manual','수동','‘지금 백업’을 누를 때만')}
+ </section>`:''}
  <h2>내 파일</h2>
  <section><button class="settingsRow" onclick="Diary.exportBackup()">${icon('download')}<span>ZIP 백업 저장</span>${icon('right')}</button>
  <button class="settingsRow" ${n.running?'disabled':''} onclick="Diary.importBackup()">${icon('upload')}<span>ZIP 가져오기</span>${icon('right')}</button></section>
- <h2>NAS 백업 이력</h2>
- <section class="backupLog">${history.length?history.map(x=>'<div>'+esc(x)+'</div>').join(''):'<div>아직 백업 기록이 없습니다.</div>'}</section>
+
  <div class="weatherCredit">날씨: Open-Meteo (CC BY 4.0)</div></div>`
 }
 function nasChanged(){if(screen==='tabs'&&tab==='settings'&&$('nasCard')){let panel=nasPanel();if($('nasCard')._panel!==panel){

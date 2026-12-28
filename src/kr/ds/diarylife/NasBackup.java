@@ -25,7 +25,18 @@ final class NasBackup {
  static final OkHttpClient HTTP=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(25,TimeUnit.SECONDS).readTimeout(90,TimeUnit.SECONDS).writeTimeout(90,TimeUnit.SECONDS).build();
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("nas_backup",0);}
  static boolean configured(Context c){return prefs(c).contains("secret");}
- static boolean wifi(Context c){return prefs(c).getBoolean("wifi",true);}
+ static String mode(Context c){
+  SharedPreferences settings=prefs(c);
+  if(settings.contains("mode"))return settings.getString("mode","");
+  // Preserve manual preferences and never enable cellular backup on upgrade.
+  if(!settings.getBoolean("auto",false))return "manual";
+  return settings.getBoolean("wifi",true)?"":"always";
+ }
+ static void setMode(Context c,String mode){
+  if(!mode.isEmpty()&&!mode.equals("always")&&!mode.equals("manual"))return;
+  prefs(c).edit().putString("mode",mode).apply();
+  reschedule(c);
+ }
  static SecretKey key() throws Exception {
   KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
   if(!ks.containsAlias(KEY)){KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");g.init(new KeyGenParameterSpec.Builder(KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());g.generateKey();}
@@ -33,7 +44,7 @@ final class NasBackup {
  }
  static String encrypt(String pass)throws Exception{Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());return Base64.encodeToString(c.getIV(),2)+":"+Base64.encodeToString(c.doFinal(pass.getBytes("UTF-8")),2);}
  static String password(Context c)throws Exception{String[] s=prefs(c).getString("secret","").split(":");if(s.length!=2)throw new IOException("NAS 연결이 필요합니다.");Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(s[0],2)));return new String(cipher.doFinal(Base64.decode(s[1],2)),"UTF-8");}
- static String status(Context c){SharedPreferences p=prefs(c);JSONObject j=new JSONObject();try{j.put("configured",configured(c));j.put("verified",configured(c)&&p.getBoolean("verified",false));j.put("url",p.getString("url",""));j.put("auto",p.getBoolean("auto",false));j.put("wifi",wifi(c));j.put("running",running);j.put("progress",progress);j.put("sent",sent);j.put("total",totalBytes);j.put("failed",p.getBoolean("failed",false));j.put("history",p.getString("history",""));j.put("message",p.getString("message",""));j.put("last",p.getString("last",""));}catch(Exception ignored){}return j.toString();}
+ static String status(Context c){SharedPreferences p=prefs(c);JSONObject j=new JSONObject();try{j.put("configured",configured(c));j.put("verified",configured(c)&&p.getBoolean("verified",false));j.put("url",p.getString("url",""));j.put("mode",mode(c));j.put("running",running);j.put("progress",progress);j.put("sent",sent);j.put("total",totalBytes);j.put("failed",p.getBoolean("failed",false));j.put("message",p.getString("message",""));j.put("last",p.getString("last",""));}catch(Exception ignored){}return j.toString();}
  static void message(Context c,String s){prefs(c).edit().putString("message",s).apply();}
  static String error(Exception e){if(e instanceof javax.net.ssl.SSLException)return "HTTPS 인증서를 확인하세요.";if(e instanceof java.net.UnknownHostException)return "NAS 주소를 찾지 못했습니다. 네트워크와 VPN 연결을 확인하세요.";if(e instanceof java.net.SocketTimeoutException)return "NAS 응답 시간이 초과되었습니다.";if(e instanceof DavError)return e.getMessage();if(e instanceof FileNotFoundException)return "백업 파일 또는 저장 공간을 확인하세요.";if(e instanceof IOException&&e.getMessage()!=null){String detail=e.getMessage();if(detail.contains("ENOSPC"))return "기기 저장 공간이 부족합니다.";if(detail.startsWith("첨부")||detail.startsWith("백업 중")||detail.startsWith("중복 일기"))return detail;}return "연결 또는 백업 실패. 주소, 권한, 네트워크를 확인하세요.";}
  static final class DavError extends IOException{DavError(String s){super(s);}}
@@ -54,9 +65,13 @@ final class NasBackup {
   void putVerified(String path,RequestBody body,String sha)throws Exception{String tmp=path+".part-"+UUID.randomUUID();try{try(Response r=request("PUT",tmp,body)){require(r);}if(!sha.equals(remoteHash(tmp)))throw new DavError("파일 무결성 확인 실패");try(Response r=request("MOVE",tmp,null,"Destination",url(path).toString(),"Overwrite","T")){require(r);}}finally{remove(tmp);}}
  }
  static void connect(Context c,String url,String user,String pass)throws Exception{synchronized(LOCK){SharedPreferences p=prefs(c);Dav dav=new Dav(url,user,pass);dav.probe();String normalized=dav.base.toString();boolean same=p.getString("url","").equals(normalized)&&p.getString("user","").equals(user);SharedPreferences.Editor e=p.edit().putString("url",normalized).putString("user",user).putString("secret",encrypt(pass)).putBoolean("verified",true).putBoolean("failed",false).putString("message","연결 확인 완료");if(!same)e.remove("history").remove("failed").remove("last").remove("lastFingerprint");e.commit();schedule(c);}}
- static void disconnect(Context c){if(running)return;sent=totalBytes=0;prefs(c).edit().remove("secret").remove("failed").remove("history").remove("url").remove("user").remove("last").remove("lastFingerprint").remove("message").putBoolean("auto",false).putBoolean("verified",false).apply();schedule(c);}
- static boolean network(Context c){ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkCapabilities n=cm.getNetworkCapabilities(cm.getActiveNetwork());if(n==null)return false;if(!wifi(c)||n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return true;if(n.hasTransport(NetworkCapabilities.TRANSPORT_VPN))for(Network net:cm.getAllNetworks()){NetworkCapabilities nc=cm.getNetworkCapabilities(net);if(nc!=null&&nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))return true;}return false;}
- static void schedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(!configured(c)||!prefs(c).getBoolean("auto",false)){js.cancel(JOB);js.cancel(PERIODIC);return;}if(js.getPendingJob(PERIODIC)==null)js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setPeriodic(24*60*60*1000L).setPersisted(true).build());if(js.getPendingJob(JOB)!=null)return;js.schedule(new JobInfo.Builder(JOB,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(60*60*1000L).setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build());}
+ static void disconnect(Context c){if(running)return;sent=totalBytes=0;prefs(c).edit().remove("secret").remove("failed").remove("history").remove("url").remove("user").remove("last").remove("lastFingerprint").remove("message").putString("mode","manual").putBoolean("verified",false).apply();schedule(c);}
+ static boolean network(Context c){
+  ConnectivityManager manager=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+  // The Android default route normally prefers Wi-Fi and preserves any active VPN.
+  return manager.getActiveNetwork()!=null;
+ }
+ static void schedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(!configured(c)||!"always".equals(mode(c))){js.cancel(JOB);js.cancel(PERIODIC);return;}if(js.getPendingJob(PERIODIC)==null)js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(24*60*60*1000L).setPersisted(true).build());if(js.getPendingJob(JOB)!=null)return;js.schedule(new JobInfo.Builder(JOB,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(60*60*1000L).setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build());}
  static void reschedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);js.cancel(JOB);js.cancel(PERIODIC);schedule(c);}
  static String hash(InputStream in)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");byte[] b=new byte[128*1024];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();d.update(b,0,n);}StringBuilder s=new StringBuilder();for(byte x:d.digest())s.append(String.format(Locale.US,"%02x",x&255));return s.toString();}
  static String hash(byte[] b)throws Exception{return hash(new ByteArrayInputStream(b));}
@@ -150,15 +165,11 @@ final class NasBackup {
   dav.putVerified(name+".mdparts",RequestBody.create(meta,BIN),hash(meta));
  }
  static void record(Context c,String result,boolean failed){
-  SharedPreferences p=prefs(c);String now=new java.text.SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA).format(new Date());
-  StringBuilder history=new StringBuilder(now+" · "+result);
-  String[] previous=p.getString("history","").split("\n");
-  for(int i=0;i<Math.min(9,previous.length);i++)if(!previous[i].isEmpty())history.append("\n").append(previous[i]);
-  p.edit().putBoolean("failed",failed).putString("message",result).putString("history",history.toString()).apply();
+  prefs(c).edit().putBoolean("failed",failed).putString("message",result).apply();
  }
  static boolean run(Context c){return run(c,false);}
  static boolean run(Context c,boolean manual){
-  synchronized(LOCK){if(running||importing)return false;if(!configured(c))return false;sent=totalBytes=0;if(!network(c)){record(c,wifi(c)?"Wi-Fi 연결 대기":"네트워크 연결 대기",true);return false;}running=true;progress=0;}
+  synchronized(LOCK){if(running||importing)return false;if(!configured(c))return false;if(!manual&&!"always".equals(mode(c)))return true;sent=totalBytes=0;if(!network(c)){record(c,"네트워크 연결 대기",true);return false;}running=true;progress=0;}
   File zip=null;String tmp=null;Dav dav=null;
   try{
    SharedPreferences p=prefs(c);File data=new File(c.getFilesDir(),"diary"),media=new File(data,"media"),db=new File(data,"entries.json");

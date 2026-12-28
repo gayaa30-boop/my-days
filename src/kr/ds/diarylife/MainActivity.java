@@ -214,8 +214,10 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void play(String name){if(!name.matches("[a-zA-Z0-9_\\-]+\\.[a-zA-Z0-9]+"))return;runOnUiThread(()->{VideoView v=new VideoView(MainActivity.this);v.setVideoPath(new File(media,name).getAbsolutePath());MediaController c=new MediaController(MainActivity.this);v.setMediaController(c);AlertDialog d=new AlertDialog.Builder(MainActivity.this).setView(v).setPositiveButton("닫기",null).create();d.setOnDismissListener(x->v.stopPlayback());d.show();v.start();});}
   @JavascriptInterface public void nas(){runOnUiThread(()->nasDialog());}
   @JavascriptInterface public String nasStatus(){return NasBackup.status(MainActivity.this);}
-  @JavascriptInterface public void nasAuto(boolean on){NasBackup.prefs(MainActivity.this).edit().putBoolean("auto",on).apply();NasBackup.reschedule(MainActivity.this);js("nasChanged()");}
-  @JavascriptInterface public void nasWifi(boolean on){NasBackup.prefs(MainActivity.this).edit().putBoolean("wifi",on).apply();NasBackup.reschedule(MainActivity.this);js("nasChanged()");}
+  @JavascriptInterface public void nasMode(String mode){
+   NasBackup.setMode(MainActivity.this,mode);
+   js("nasChanged()");
+  }
   @JavascriptInterface public void nasDisconnect(){runOnUiThread(()->{if(NasBackup.running){msg("백업 중에는 해제할 수 없습니다.");return;}NasBackup.disconnect(MainActivity.this);getPreferences(0).edit().remove("nasUrl").remove("nasUser").apply();js("nasChanged()");});}
   @JavascriptInterface public void nasNow(){runOnUiThread(()->{if(NasBackup.running||importing)return;if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0&&!getPreferences(0).getBoolean("backupNotificationAsked",false)){getPreferences(0).edit().putBoolean("backupNotificationAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},46);return;}startNasBackup();});}
   @JavascriptInterface public void nasJourney(){runOnUiThread(()->nasFiles("Journey/"));}

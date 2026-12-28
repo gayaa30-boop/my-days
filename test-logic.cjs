@@ -34,7 +34,7 @@ assert.match(html,/<div class="logo" id="logo"><\/div><span class="brandName">my
 assert.match(html,/nav\{[^}]*height:60px/);
 assert.match(html,/#add\{position:fixed;bottom:92px/);
 console.log('PASS: story periods/order/skips/30-day rollover/leap day/detail link/no-record hiding and layout');
-assert.match(run('settings()'),/onclick="Diary.exportBackup\(\)"/);
+assert.doesNotMatch(run('settings()'),/onclick="Diary.exportBackup\(\)"/);
 assert.ok(!run('settings()').includes('Journey ZIP 가져오기'));assert.ok(!run('settings()').includes('백업 파일 복원'));
 console.log('PASS: auto-detected unified backup action');
 
@@ -215,7 +215,8 @@ console.log('PASS: v0.2.3 activity icons/stats, header, priority weather, NAS ac
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,failed:true,total:1048576,sent:524288,history:'이전 백업',url:'private.example'});
 assert.match(run('settings()'),/재시도/);assert.match(run('nasPanel()'),/512.0 KB.*1.0 MB/);
 assert.doesNotMatch(run('nasPanel()'),/private.example/);
-assert.match(run('backupSettings=true;nasPanel()'),/이전 백업/);
+assert.doesNotMatch(run('backupSettings=true;nasPanel()'),/이전 백업|연결됨/);
+assert.match(run('nasPanel()'),/ZIP 백업 저장/);
 assert.doesNotMatch(run('nasPanel()'),/private.example/);
 assert.ok(run('activityTypes.every(a=>icon(a[2]).includes("--weight:"))'));
 console.log('PASS: v0.2.4 settings, retry, bytes, history and icon weights');
