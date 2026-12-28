@@ -53,7 +53,7 @@ assert.equal(run("clusterTitle([{place:'Chiang Mai Thailand'},{place:'태국 치
 assert.equal(run("clusterTitle([{place:'춘천시'},{place:'서울특별시'}])"),'');
 assert.match(run("weatherBadge({weather:{temp:-2.4,code:3}})"),/-2°C/);
 assert.equal(run("weatherBadge({})"),'');
-assert.ok(!run('settings()').includes('날씨 자동 기록'));assert.match(run('settings()'),/백업 및 복원/);
+assert.ok(!run('settings()').includes('날씨 자동 기록'));assert.match(run('settings()'),/NAS 백업/);
 assert.ok(run("eligibleWeather({lat:37,lon:127},'2000-01-01','12:00')"));
 assert.match(fs.readFileSync(__dirname+'/src/kr/ds/diarylife/GoogleMapPane.java','utf8'),/String.format\(Locale.US,"%,d",count\)/);
 console.log('PASS: header, weather, cluster title, full count formatting');
@@ -151,7 +151,7 @@ assert.match(html,/\.editorToolbar\{display:flex/);
 assert.match(html,/일기를 삭제할까요\?/);
 assert.match(html,/\.deleteConfirm\{background:#F8E7E7;color:#B85555/);
 assert.ok(!html.includes("confirm('이 일기를 삭제할까요?')"));
-assert.match(run('settings()'),/v0\.2\.3<br>made by The Old Prince/);
+assert.match(run('settings()'),/v0\.2\.4<br>made by The Old Prince/);
 console.log('PASS: keyboard-first editor, legacy field preservation, multi-select, activity-only entry, date/location changes, delete and discard confirmation');
 console.log('PASS: unique-day month/year stats, first story, activity drilldown and entry badges');
 
@@ -212,3 +212,10 @@ assert.equal(run('draft.weather.temp'),4);assert.equal(run('weatherPending.id'),
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true});
 assert.match(run('nasPanel()'),/Diary.nasJourney/);assert.match(run('nasPanel()'),/Diary.nasRestore/);
 console.log('PASS: v0.2.3 activity icons/stats, header, priority weather, NAS actions');
+c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,failed:true,total:1048576,sent:524288,history:'이전 백업',url:'private.example'});
+assert.match(run('settings()'),/재시도/);assert.match(run('nasPanel()'),/512.0 KB.*1.0 MB/);
+assert.doesNotMatch(run('nasPanel()'),/private.example/);
+assert.match(run('backupSettings=true;nasPanel()'),/이전 백업/);
+assert.match(run('nasPanel()'),/private.example/);
+assert.ok(run('activityTypes.every(a=>icon(a[2]).includes("--weight:"))'));
+console.log('PASS: v0.2.4 settings, retry, bytes, history and icon weights');

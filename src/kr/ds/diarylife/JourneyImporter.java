@@ -20,7 +20,7 @@ final class JourneyImporter {
  static final long MAX_TOTAL = 64L * 1024 * 1024 * 1024;
  static final int MAX_JSON = 16 * 1024 * 1024, MAX_FILES = 200000;
  static final class Result {
-  int added, skipped, photos, videos;
+  int added, updated, conflicts, skipped, photos, videos;
  }
  static final class Item {
   final String path; final File file;
@@ -106,11 +106,21 @@ final class JourneyImporter {
    if(records.isEmpty())throw new IOException("Journey 일기 JSON을 찾을 수 없습니다.");
    return archive;
  }
+ // Only refresh records that still match their last imported content.
+ static boolean unchanged(JSONObject local,JSONObject original)throws Exception{
+  if(local.has("modifiedAt"))return false;
+  JSONObject base=convert(original,local.getString("id"));
+  for(String field:new String[]{"date","time","text","title","place","lat","lon","favorite"})
+   if(!local.optString(field).equals(base.optString(field)))return false;
+  JSONArray photos=original.optJSONArray("photos"),media=local.optJSONArray("media");
+  if(media==null||media.length()!=(photos==null?0:photos.length()))return false;
+  return media.length()==0||media.toString().equals(local.optString("journeyMediaSnapshot"));
+ }
  /** Commit one fully verified diary at a time; reselecting the same ZIP skips committed IDs. */
  static Result run(BackupZip archive,File stage,File media,JSONArray existing,Commit commit,BackupZip.Progress progress)throws Exception{
   if(!stage.mkdir())throw new IOException("임시 폴더 생성 실패");
-  Set<String> ids=new HashSet<>(),seen=new HashSet<>();Result result=new Result();
-  JSONArray merged=new JSONArray();for(int i=0;i<existing.length();i++){JSONObject r=existing.getJSONObject(i);merged.put(r);ids.add(r.getString("id"));}
+  Map<String,Integer> positions=new HashMap<>();Set<String> seen=new HashSet<>();Result result=new Result();
+  JSONArray merged=new JSONArray();for(int i=0;i<existing.length();i++){JSONObject r=existing.getJSONObject(i);merged.put(r);positions.put(r.getString("id"),i);}
   // Verify diary metadata and attachments before writing any new diary.
   List<ZipEntry> pending=new ArrayList<>();long total=0;
   try{
@@ -119,7 +129,12 @@ final class JourneyImporter {
     JSONObject j=new JSONObject(new String(archive.json(record,MAX_JSON,(a,b,c)->progress.update(checked,archive.journals.size(),"일기 목록 확인")),StandardCharsets.UTF_8));
     if(!j.has("date_journal")||j.isNull("id")||j.optString("id").trim().isEmpty())throw new IOException("Journey 일기 형식 오류");
     String identifier=id(j.getString("id"));if(!seen.add(identifier))throw new IOException("ZIP 안에 중복 일기 ID가 있습니다.");
-    if(ids.contains(identifier)){result.skipped++;continue;}
+    Integer pos=positions.get(identifier);
+    if(pos!=null){
+     JSONObject local=merged.getJSONObject(pos),original=local.optJSONObject("journeyOriginal");
+     if(original==null||j.optLong("date_modified",0)<=original.optLong("date_modified",original.optLong("date_journal"))){result.skipped++;continue;}
+     if(!unchanged(local,original)){result.conflicts++;continue;}
+    }
     JSONArray refs=j.optJSONArray("photos");if(j.has("photos")&&!j.isNull("photos")&&refs==null)throw new IOException("첨부 목록 형식 오류");
     if(refs!=null)for(int k=0;k<refs.length();k++){Object ref=refs.get(k);if(!(ref instanceof String))throw new IOException("지원하지 않는 첨부 목록");long size=archive.attachment(record,(String)ref).getSize();if(size>BackupZip.LIMIT-total)throw new IOException("첨부 용량 한도 초과");total+=size;}
     pending.add(record);
@@ -142,8 +157,16 @@ final class JourneyImporter {
       if(isVideo)videos++;else photos++;
      }
      progress.update(done,total,"일기 저장 "+index+"/"+pending.size());
-     merged.put(entry);try{commit.write(merged);}catch(Exception ex){merged.remove(merged.length()-1);throw ex;}
-     committed=true;ids.add(identifier);result.added++;result.photos+=photos;result.videos+=videos;
+     entry.put("journeyMediaSnapshot",list.toString());
+     Integer pos=positions.get(identifier);
+     if(pos==null)merged.put(entry);
+     else{
+      JSONObject old=merged.getJSONObject(pos);
+      if(old.has("activities"))entry.put("activities",old.get("activities"));
+      merged.put(pos,entry);
+     }
+     commit.write(merged);
+     committed=true;if(pos==null)result.added++;else result.updated++;result.photos+=photos;result.videos+=videos;
     }finally{
      if(!committed)for(File f:moved)f.delete();
      File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();
