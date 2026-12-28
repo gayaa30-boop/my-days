@@ -35,7 +35,7 @@ final class NasBackup {
  static String password(Context c)throws Exception{String[] s=prefs(c).getString("secret","").split(":");if(s.length!=2)throw new IOException("NAS 연결이 필요합니다.");Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(s[0],2)));return new String(cipher.doFinal(Base64.decode(s[1],2)),"UTF-8");}
  static String status(Context c){SharedPreferences p=prefs(c);JSONObject j=new JSONObject();try{j.put("configured",configured(c));j.put("verified",configured(c)&&p.getBoolean("verified",false));j.put("url",p.getString("url",""));j.put("auto",p.getBoolean("auto",false));j.put("wifi",wifi(c));j.put("running",running);j.put("progress",progress);j.put("sent",sent);j.put("total",totalBytes);j.put("failed",p.getBoolean("failed",false));j.put("history",p.getString("history",""));j.put("message",p.getString("message",""));j.put("last",p.getString("last",""));}catch(Exception ignored){}return j.toString();}
  static void message(Context c,String s){prefs(c).edit().putString("message",s).apply();}
- static String error(Exception e){if(e instanceof javax.net.ssl.SSLException)return "HTTPS 인증서를 확인하세요.";if(e instanceof java.net.UnknownHostException)return "NAS 주소를 확인하세요.";if(e instanceof java.net.SocketTimeoutException)return "NAS 응답 시간이 초과되었습니다.";if(e instanceof DavError)return e.getMessage();return "연결 또는 백업 실패. 주소, 권한, 네트워크를 확인하세요.";}
+ static String error(Exception e){if(e instanceof javax.net.ssl.SSLException)return "HTTPS 인증서를 확인하세요.";if(e instanceof java.net.UnknownHostException)return "NAS 주소를 확인하세요.";if(e instanceof java.net.SocketTimeoutException)return "NAS 응답 시간이 초과되었습니다.";if(e instanceof DavError)return e.getMessage();if(e instanceof FileNotFoundException)return "백업 파일 또는 저장 공간을 확인하세요.";if(e instanceof IOException&&e.getMessage()!=null){String detail=e.getMessage();if(detail.contains("ENOSPC"))return "기기 저장 공간이 부족합니다.";if(detail.startsWith("첨부")||detail.startsWith("백업 중")||detail.startsWith("중복 일기"))return detail;}return "연결 또는 백업 실패. 주소, 권한, 네트워크를 확인하세요.";}
  static final class DavError extends IOException{DavError(String s){super(s);}}
  static HttpUrl normalize(String s)throws Exception{HttpUrl u=HttpUrl.parse(s.trim());if(u==null||!u.isHttps()||!u.username().isEmpty()||!u.password().isEmpty()||u.query()!=null||u.fragment()!=null||u.encodedPath().equals("/"))throw new DavError("HTTPS 공유 폴더 주소를 입력하세요.");return u.encodedPath().endsWith("/")?u:u.newBuilder().addPathSegment("").build();}
  static final MediaType BIN=MediaType.parse("application/octet-stream");
@@ -54,7 +54,7 @@ final class NasBackup {
   void putVerified(String path,RequestBody body,String sha)throws Exception{String tmp=path+".part-"+UUID.randomUUID();try{try(Response r=request("PUT",tmp,body)){require(r);}if(!sha.equals(remoteHash(tmp)))throw new DavError("파일 무결성 확인 실패");try(Response r=request("MOVE",tmp,null,"Destination",url(path).toString(),"Overwrite","T")){require(r);}}finally{remove(tmp);}}
  }
  static void connect(Context c,String url,String user,String pass)throws Exception{synchronized(LOCK){SharedPreferences p=prefs(c);Dav dav=new Dav(url,user,pass);dav.probe();String normalized=dav.base.toString();boolean same=p.getString("url","").equals(normalized)&&p.getString("user","").equals(user);SharedPreferences.Editor e=p.edit().putString("url",normalized).putString("user",user).putString("secret",encrypt(pass)).putBoolean("verified",true).putString("message","연결 확인 완료");if(!same)e.remove("history").remove("failed").remove("last").remove("lastFingerprint");e.commit();schedule(c);}}
- static void disconnect(Context c){if(running)return;prefs(c).edit().remove("secret").remove("failed").remove("history").remove("url").remove("user").remove("last").remove("lastFingerprint").remove("message").putBoolean("auto",false).putBoolean("verified",false).apply();schedule(c);}
+ static void disconnect(Context c){if(running)return;sent=totalBytes=0;prefs(c).edit().remove("secret").remove("failed").remove("history").remove("url").remove("user").remove("last").remove("lastFingerprint").remove("message").putBoolean("auto",false).putBoolean("verified",false).apply();schedule(c);}
  static boolean network(Context c){ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkCapabilities n=cm.getNetworkCapabilities(cm.getActiveNetwork());if(n==null)return false;if(!wifi(c)||n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return true;if(n.hasTransport(NetworkCapabilities.TRANSPORT_VPN))for(Network net:cm.getAllNetworks()){NetworkCapabilities nc=cm.getNetworkCapabilities(net);if(nc!=null&&nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))return true;}return false;}
  static void schedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(!configured(c)||!prefs(c).getBoolean("auto",false)){js.cancel(JOB);js.cancel(PERIODIC);return;}if(js.getPendingJob(PERIODIC)==null)js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setPeriodic(24*60*60*1000L).setPersisted(true).build());if(js.getPendingJob(JOB)!=null)return;js.schedule(new JobInfo.Builder(JOB,new ComponentName(c,NasJobService.class)).setRequiredNetworkType(wifi(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(60*60*1000L).setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).setPersisted(true).build());}
  static void reschedule(Context c){JobScheduler js=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);js.cancel(JOB);js.cancel(PERIODIC);schedule(c);}
@@ -113,7 +113,7 @@ final class NasBackup {
   StringBuilder hex=new StringBuilder();for(byte b:check.digest())hex.append(String.format(Locale.US,"%02x",b&255));
   if(!digest.equals(hex.toString()))throw new DavError("분할 백업 무결성 확인 실패");
  }
- static RequestBody range(Context c,File source,long start,long length){
+ static RequestBody range(java.util.function.BooleanSupplier online,File source,long start,long length){
   return new RequestBody(){
    public MediaType contentType(){return BIN;}
    public long contentLength(){return length;}
@@ -121,7 +121,7 @@ final class NasBackup {
     try(RandomAccessFile in=new RandomAccessFile(source,"r")){
      in.seek(start);byte[] buf=new byte[256*1024];long pos=0;
      while(pos<length){
-      if(Thread.currentThread().isInterrupted()||!network(c))throw new InterruptedIOException();
+      if(Thread.currentThread().isInterrupted()||!online.getAsBoolean())throw new InterruptedIOException();
       int n=(int)Math.min(buf.length,length-pos);in.readFully(buf,0,n);sink.write(buf,0,n);
       pos+=n;sent=start+pos;progress=30+(int)(65*sent/totalBytes);
      }
@@ -129,11 +129,11 @@ final class NasBackup {
    }
   };
  }
- static void uploadParts(Context c,Dav dav,File zip,String digest,String name)throws Exception{
+ static void uploadParts(java.util.function.BooleanSupplier online,Dav dav,File zip,String digest,String name)throws Exception{
   try(FileInputStream in=new FileInputStream(zip)){
    byte[] buf=new byte[256*1024];
    for(int i=0;sent<totalBytes;i++){
-    if(!network(c)||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    if(!online.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
     long start=sent,len=Math.min(PART,totalBytes-start);
     String path=part(digest,i);MessageDigest md=MessageDigest.getInstance("SHA-256");
     for(long left=len;left>0;){
@@ -142,7 +142,7 @@ final class NasBackup {
     }
     StringBuilder hex=new StringBuilder();for(byte b:md.digest())hex.append(String.format(Locale.US,"%02x",b&255));
     String sha=hex.toString();
-    if(!sha.equals(dav.remoteHash(path)))dav.putVerified(path,range(c,zip,start,len),sha);
+    if(!sha.equals(dav.remoteHash(path)))dav.putVerified(path,range(online,zip,start,len),sha);
     sent=start+len;progress=30+(int)(65*sent/totalBytes);
    }
   }
@@ -158,7 +158,7 @@ final class NasBackup {
  }
  static boolean run(Context c){return run(c,false);}
  static boolean run(Context c,boolean manual){
-  synchronized(LOCK){if(running||importing)return false;if(!configured(c))return false;if(!network(c)){record(c,wifi(c)?"Wi-Fi 연결 대기":"네트워크 연결 대기",true);return false;}running=true;progress=0;sent=totalBytes=0;}
+  synchronized(LOCK){if(running||importing)return false;if(!configured(c))return false;sent=totalBytes=0;if(!network(c)){record(c,wifi(c)?"Wi-Fi 연결 대기":"네트워크 연결 대기",true);return false;}running=true;progress=0;}
   File zip=null;String tmp=null;Dav dav=null;
   try{
    SharedPreferences p=prefs(c);File data=new File(c.getFilesDir(),"diary"),media=new File(data,"media"),db=new File(data,"entries.json");
@@ -184,9 +184,9 @@ final class NasBackup {
    totalBytes=zip.length();if(totalBytes>BackupZip.LIMIT)throw new DavError("ZIP 용량 한도 초과");
    String name="Backup/my-days-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+"-"+UUID.randomUUID().toString().substring(0,8)+".zip";
    message(c,"NAS 업로드 중");
-   if(totalBytes>PART)uploadParts(c,dav,zip,digest,name);
+   if(totalBytes>PART)uploadParts(()->network(c),dav,zip,digest,name);
    else{
-   tmp=name+".part-"+UUID.randomUUID();RequestBody body=range(c,zip,0,totalBytes);
+   tmp=name+".part-"+UUID.randomUUID();RequestBody body=range(()->network(c),zip,0,totalBytes);
    try(Response r=dav.request("PUT",tmp,body)){dav.require(r);}
    progress=96;message(c,"NAS 백업 무결성 확인 중");if(!digest.equals(dav.remoteHash(tmp)))throw new DavError("파일 무결성 확인 실패");
    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
