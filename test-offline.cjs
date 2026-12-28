@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   p.setDefaultTimeout(3500);
   await p.addInitScript(()=>{
    window.calls=[];
-   window.Diary={load:()=>'[]',nasStatus:()=>JSON.stringify(window.state),exportBackup:()=>calls.push('save'),
+   window.Diary={load:()=>'[]',nasStatus:()=>JSON.stringify(window.state),nas:()=>calls.push('credentials'),exportBackup:()=>calls.push('save'),
     localJourney:()=>calls.push('journey'),localRestore:()=>calls.push('restore'),nasJourney:()=>calls.push('nasJourney'),nasRestore:()=>calls.push('nasRestore')};
   });
   await p.route('http://localhost/index.html',r=>r.fulfill({path:process.argv[2]||'assets/index.html'}));
@@ -27,6 +27,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    const label=await p.innerText('.nasHeading span');
    await p.getByText('백업 설정',{exact:true}).click();
    assert.equal(await p.innerText('.backupDetails small'),label);
+   if(state.configured){
+    await p.click('.serverRow small');
+    assert.ok(await p.isVisible('#serverInfo'));
+    assert.ok(!await p.evaluate(()=>calls.includes('credentials')));
+    await p.click('.editNas');
+    assert.equal(await p.evaluate(()=>calls.at(-1)),'credentials');
+   }
   }
   await p.setViewportSize({width:320,height:460});
   await p.evaluate(()=>{openEditor();openFavoriteDialog()});

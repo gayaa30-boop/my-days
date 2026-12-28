@@ -150,6 +150,10 @@ main.tab-settings{padding:18px 16px 36px;background:#f1f5f9}
 .backupLog div{padding:16px;border-bottom:1px solid var(--line);font-size:14px;color:#586c76}
 .backupLog div:last-child{border:none}
 .backupDetails .weatherCredit{margin-top:10px}
+.serverRow[aria-expanded="true"] svg:last-child{transform:rotate(90deg)}
+#serverInfo{padding:0 16px 6px}
+#serverInfo div{font-size:14px;color:#546773;overflow-wrap:anywhere;padding:14px 0}
+.editNas{width:100%;height:46px;background:#dfedf4;border-radius:12px;font-size:15px;color:var(--accent);font-weight:600}
 </style></head><body><header id="head"><div class="brand" aria-label="My Days"><div class="logo" id="logo"></div><span class="brandName">my days</span></div><div class="grow"></div><button class="iconBtn" id="searchBtn" aria-label="검색"></button></header><main id="main"></main><button id="add" aria-label="새 일기" onclick="openEditor()"></button><nav id="nav"></nav><div id="toast" class="hidden"></div><div id="viewer" class="hidden"><img id="viewImg"><div id="viewVideo" class="hidden"><button onclick="playViewer()">동영상 재생</button></div><span id="viewCount"></span><button onclick="closeViewer()">닫기 ✕</button></div><dialog id="discardDialog" class="editorDialog" aria-labelledby="discardQuestion"><p id="discardQuestion">저장하지 않고 나갈까요?</p><div class="discardActions"><button type="button" class="secondary" autofocus onclick="closeDiscardDialog()">취소</button><button type="button" class="primary editorSave" onclick="leaveEditor()">나가기</button></div></dialog><dialog id="deleteDialog" class="editorDialog" aria-labelledby="deleteQuestion"><p id="deleteQuestion">일기를 삭제할까요?</p><div class="discardActions"><button class="secondary" autofocus onclick="closeEditorDialog('deleteDialog')">취소</button><button class="deleteConfirm" onclick="deleteEditedEntry()">삭제</button></div></dialog><dialog id="dateDialog" class="editorDialog" aria-labelledby="dateQuestion"><p id="dateQuestion">날짜 변경</p><input id="dateChoice" type="date" aria-label="일기 날짜"><div class="discardActions"><button class="secondary" onclick="dismissPopup('dateDialog')">취소</button><button class="editorSave" onclick="chooseEditorDate()">확인</button></div></dialog><dialog id="locationDialog" class="editorDialog" aria-labelledby="locationQuestion"><p id="locationQuestion">위치</p><div id="locationInfo"></div><div class="locChoices"><button onclick="refreshEditorLocation()"><span id="currentLocationIcon"></span>현재 위치</button><button onclick="openEditorMap()"><span id="mapLocationIcon"></span>위치 설정</button></div><button class="secondary" style="width:100%;margin-top:10px" onclick="closeEditorDialog('locationDialog')">닫기</button></dialog><dialog id="sourceChoice" class="editorDialog" aria-labelledby="sourceTitle" onclick="if(event.target===this)this.close()"><div><p id="sourceTitle"></p>
 <button onclick="chooseSource(false)">내 파일에서 ZIP 선택</button>
 <button id="remoteChoice" onclick="chooseSource(true)">NAS에서 선택</button>
@@ -359,15 +363,23 @@ function nasPanel(){
  menu('백업 복원','openSource(false)','M3 3h18v5H3zM5 8v12h3m8 0h3V8M12 21V11m-4 4 4-4 4 4')+
  menu('백업 설정','backupSettings=true;nasChanged()','M3 5h4m4 0h10M9 3v4M3 12h11m4 0h3M16 10v4M3 19h5m4 0h9M10 17v4')+'</div><div class="version">v0.2.4<br>made by The Old Prince</div>'
 }
+function toggleServerInfo(button){
+ const info=$('serverInfo')
+ info.hidden=!info.hidden
+ button.setAttribute('aria-expanded',String(!info.hidden))
+ info.querySelector('div').textContent=info.hidden?'':nasState().url||''
+}
 function nasOptions(n,state,good){
  const toggle=(label,action,checked)=>`<label class="settingsRow"><span>${label}</span><input type="checkbox" class="nasSwitch" ${checked?'checked':''} onchange="Diary.${action}(this.checked)"></label>`
  const history=(n.history||'').split('\n').filter(Boolean)
  return `<div class="backupDetails">
  <header class="backupTitle"><button aria-label="설정으로 돌아가기" onclick="backupSettings=false;nasChanged()">${icon('back')}</button><h1>백업 설정</h1></header>
- <section><button class="settingsRow serverRow" onclick="Diary.nas()">
- ${icon('cloud')}<span><b>NAS 연결</b><em>${n.configured?'주소 및 계정 관리':'서버 주소와 계정 등록'}</em></span>
+ <section><button class="settingsRow serverRow" ${n.configured?'aria-controls="serverInfo" aria-expanded="false" onclick="toggleServerInfo(this)"':'onclick="Diary.nas()"'}>
+ ${icon('cloud')}<span><b>NAS 연결</b><em>${n.configured?'연결 정보 보기':'서버 주소와 계정 등록'}</em></span>
  <small class="${good?'nasGood':''}">${state}</small>${icon('right')}</button>
- ${n.configured?`<button class="unlinkNas" ${n.running?'disabled':''} onclick="if(confirm('NAS 연결을 해제할까요?'))Diary.nasDisconnect()">연결 해제</button>`:''}</section>
+ ${n.configured?`<div id="serverInfo" hidden><div></div>
+ <button class="editNas" ${n.running?'disabled':''} onclick="Diary.nas()">연결 정보 수정</button>
+ <button class="unlinkNas" ${n.running?'disabled':''} onclick="if(confirm('NAS 연결을 해제할까요?'))Diary.nasDisconnect()">연결 해제</button></div>`:''}</section>
  ${n.configured?`<h2>자동 백업</h2><section>${toggle('NAS에 자동 백업','nasAuto',n.auto)}${toggle('Wi-Fi에서만 백업','nasWifi',n.wifi)}</section>`:''}
  <h2>내 파일</h2>
  <section><button class="settingsRow" onclick="Diary.exportBackup()">${icon('download')}<span>ZIP 백업 저장</span>${icon('right')}</button>
@@ -376,7 +388,11 @@ function nasOptions(n,state,good){
  <section class="backupLog">${history.length?history.map(x=>'<div>'+esc(x)+'</div>').join(''):'<div>아직 백업 기록이 없습니다.</div>'}</section>
  <div class="weatherCredit">날씨: Open-Meteo (CC BY 4.0)</div></div>`
 }
-function nasChanged(){if(screen==='tabs'&&tab==='settings'&&$('nasCard')){let panel=nasPanel();if($('nasCard')._panel!==panel){$('nasCard').innerHTML=panel;$('nasCard')._panel=panel}}}
+function nasChanged(){if(screen==='tabs'&&tab==='settings'&&$('nasCard')){let panel=nasPanel();if($('nasCard')._panel!==panel){
+ const expanded=$('nasCard').querySelector?.('.serverRow[aria-expanded="true"]')
+ $('nasCard').innerHTML=panel;$('nasCard')._panel=panel
+ if(expanded&&$('serverInfo'))toggleServerInfo($('nasCard').querySelector('.serverRow'))
+}}}
 if(typeof setInterval==='function')setInterval(()=>{nasChanged()},1000);
 function subhead(title,action=''){return '<div class="editorhead"><button class="iconBtn" aria-label="뒤로" onclick="backAction()">'+icon('back')+'</button><h1>'+title+'</h1>'+action+'</div>'}
 function sub(html){hideMap();$('main').className='';$('main').onscroll=null;$('head').classList.add('hidden');$('nav').classList.add('hidden');$('add').classList.add('hidden');$('main').innerHTML=html;$('main').scrollTop=0}
