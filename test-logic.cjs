@@ -216,7 +216,7 @@ c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,failed:true,
 assert.match(run('settings()'),/재시도/);assert.match(run('nasPanel()'),/512.0 KB.*1.0 MB/);
 assert.doesNotMatch(run('nasPanel()'),/private.example/);
 assert.match(run('backupSettings=true;nasPanel()'),/이전 백업/);
-assert.match(run('nasPanel()'),/private.example/);
+assert.doesNotMatch(run('nasPanel()'),/private.example/);
 assert.ok(run('activityTypes.every(a=>icon(a[2]).includes("--weight:"))'));
 console.log('PASS: v0.2.4 settings, retry, bytes, history and icon weights');
 c.Diary.nasStatus=()=>JSON.stringify({configured:true,verified:true,message:'NAS 주소를 확인하세요.'});
