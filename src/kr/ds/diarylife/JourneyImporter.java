@@ -41,9 +41,27 @@ final class JourneyImporter {
   for(byte x:digest)b.append(String.format(Locale.ROOT,"%02x",x&255));
   return b.toString();
  }
+ static boolean htmlText(String raw){return raw.matches("(?s).*<[a-zA-Z/][^>]*>.*");}
+ static String legacyText(JSONObject j){
+  String raw=j.optString("text","");
+  return htmlText(raw)?Html.fromHtml(raw,Html.FROM_HTML_MODE_LEGACY).toString().trim():raw;
+ }
  static String text(JSONObject j){
   String raw=j.optString("text","");
-  return raw.matches("(?s).*<[a-zA-Z/][^>]*>.*")?Html.fromHtml(raw,Html.FROM_HTML_MODE_LEGACY).toString().trim():raw;
+  // Compact uses one newline for ordinary block boundaries, while explicit BRs remain separate.
+  return htmlText(raw)?Html.fromHtml(raw,Html.FROM_HTML_MODE_COMPACT).toString().trim():raw;
+ }
+ static boolean originalTextMatches(String local,JSONObject original){
+  return local.equals(text(original))||local.equals(legacyText(original));
+ }
+ static boolean canReplaceLegacyText(String local,String legacy,String compact){
+  return local.equals(legacy)&&!legacy.equals(compact);
+ }
+ static boolean normalizeImportedText(JSONObject row)throws JSONException{
+  JSONObject original=row.optJSONObject("journeyOriginal");if(row.optInt("journeyTextLayoutVersion",0)>=1||original==null||!htmlText(original.optString("text","")))return false;
+  String local=row.optString("text",""),compact=text(original);
+  if(!local.equals(compact)&&canReplaceLegacyText(local,legacyText(original),compact))row.put("text",compact);
+  row.put("journeyTextLayoutVersion",1);return true;
  }
  static JSONObject convert(JSONObject j,String identifier)throws Exception{
   long timestamp=j.getLong("date_journal");
@@ -60,7 +78,7 @@ final class JourneyImporter {
   if(Double.isFinite(lat)&&Double.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat!=0||lon!=0)){out.put("lat",lat);out.put("lon",lon);}
   out.put("favorite",j.optBoolean("favourite",false));out.put("media",new JSONArray());
   // Preserve original HTML, exact timestamps and other Journey fields in backups, without exposing raw HTML in the UI.
-  out.put("journeyOriginal",j);
+  out.put("journeyOriginal",j);if(htmlText(j.optString("text","")))out.put("journeyTextLayoutVersion",1);
   return out;
  }
  static String thumbnail(File original,String ext,File stage){
@@ -110,8 +128,9 @@ final class JourneyImporter {
  static boolean unchanged(JSONObject local,JSONObject original)throws Exception{
   if(local.has("modifiedAt"))return false;
   JSONObject base=convert(original,local.getString("id"));
-  for(String field:new String[]{"date","time","text","title","place","lat","lon","favorite"})
+  for(String field:new String[]{"date","time","title","place","lat","lon","favorite"})
    if(!local.optString(field).equals(base.optString(field)))return false;
+  if(!originalTextMatches(local.optString("text"),original))return false;
   JSONArray photos=original.optJSONArray("photos"),media=local.optJSONArray("media");
   if(media==null||media.length()!=(photos==null?0:photos.length()))return false;
   return media.length()==0||media.toString().equals(local.optString("journeyMediaSnapshot"));

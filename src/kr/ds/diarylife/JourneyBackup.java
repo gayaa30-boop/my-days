@@ -21,7 +21,7 @@ final class JourneyBackup {
   boolean sameDate=false;
   if(original!=null&&original.has("date_journal")){ZonedDateTime d=Instant.ofEpochMilli(original.getLong("date_journal")).atZone(zone);sameDate=date.equals(d.toLocalDate())&&t.format(DateTimeFormatter.ofPattern("HH:mm")).equals(d.format(DateTimeFormatter.ofPattern("HH:mm")));if(sameDate)stamp=original.getLong("date_journal");}
   String text=e.optString("text",""),title=e.optString("title","");
-  boolean sameText=original!=null&&text.equals(JourneyImporter.text(original));
+  boolean sameText=original!=null&&JourneyImporter.originalTextMatches(text,original);
   j.put("id",id).put("date_journal",stamp).put("timezone",zone.getId());
   if(!sameText||original==null){j.put("text",text).put("preview_text",text.length()>300?text.substring(0,300):text);}
   if(!title.isEmpty()||j.has("title"))j.put("title",title);

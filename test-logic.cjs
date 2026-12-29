@@ -263,3 +263,27 @@ assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),"2025-01-01 08:15 
 run("openEditor(null,'2025-04-05');picked([{kind:'image',name:'c.jpg',date:'2024-12-01',time:'11:10',lat:33,lon:125}])");
 assert.equal(run("draft.date+' '+draft.time"),'2025-04-05 11:10');
 console.log('PASS: consistent photo timestamps, fallback and selected date');
+// R12: only newly attached photos on existing records, including Journey records.
+run("entries=[{id:'journey-edit',date:'2024-01-01',time:'09:00',place:'기존 위치',lat:38,lon:127,media:[{kind:'image',name:'old.jpg',date:'2023-01-01',time:'07:00',lat:36,lon:128,place:'이전 사진'}],text:'기존\\n\\n문단',journeyOriginal:{text:'원본'},weather:{temp:1,code:0}}];selectedDay='2024-01-01';openEditor('journey-edit')");
+assert.equal(run('draft.date'),'2024-01-01');assert.equal(run("draft.text"),'기존\n\n문단');assert.equal(el('edText').value,'기존\n\n문단');
+run("picked([{kind:'image',name:'plain-new.jpg',date:'2025-03-05',time:'12:20'}])");
+assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),'2025-03-05 12:20 기존 위치');
+run("picked([{kind:'image',name:'gps-new.jpg',date:'2025-04-05',time:'15:40',lat:35,lon:129,place:'새 위치'}])");
+assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),'2025-04-05 15:40 새 위치');
+assert.equal(run('draft.weatherContextChanged'),true);
+run("removeAttachment(2)");
+assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),'2025-03-05 12:20 기존 위치');
+run("removeAttachment(1)");assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),'2024-01-01 09:00 기존 위치');
+run("openDateDialog()");el('dateChoice').value='2024-02-03';run("chooseEditorDate();editorLocationRequest='editloc-manual';located(editorLocationRequest,37,126,'직접 지정');picked([{kind:'image',name:'manual.jpg',date:'2025-06-07',time:'17:00',lat:35,lon:129,place:'새 위치'}])");
+assert.equal(run("draft.date+' '+draft.time+' '+draft.place"),'2024-02-03 17:00 직접 지정');
+let editorWrites=[];
+c.Diary.editorWrite=(json,id)=>editorWrites.push({json,id});
+run("saveEditor();saveEditor();backAction()");assert.equal(editorWrites.length,1);assert.ok(run('editorBusy'));assert.equal(run('screen'),'editor');
+assert.equal(el('saveDiaryButton').innerHTML,'저장 중…');assert.equal(el('saveDiaryButton').disabled,true);
+c.writeId=editorWrites[0].id;run('editorWriteResult(writeId,false)');assert.equal(run('screen'),'editor');assert.equal(run("find('journey-edit').date"),'2024-01-01');assert.equal(el('saveDiaryButton').disabled,false);
+run('saveEditor()');c.writeId=editorWrites[1].id;run('editorWriteResult(writeId,true)');assert.equal(run("find('journey-edit').date"),'2024-02-03');assert.equal(run("find('journey-edit').text"),'기존\n\n문단');
+run("openEditor('journey-edit');openDeleteDialog();deleteEditedEntry();deleteEditedEntry();backAction()");assert.equal(editorWrites.length,3);assert.ok(el('deleteDialog').open);assert.equal(el('deleteDiaryButton').innerHTML,'삭제 중…');
+c.writeId=editorWrites[2].id;run('editorWriteResult(writeId,false)');assert.ok(el('deleteDialog').open);assert.ok(run("find('journey-edit')"));
+run('deleteEditedEntry()');c.writeId=editorWrites[3].id;run('editorWriteResult(writeId,true)');assert.ok(!el('deleteDialog').open);assert.equal(run("find('journey-edit')"),undefined);
+assert.ok(!html.includes("notify('저장했습니다.')"));assert.ok(!html.includes("notify('삭제했습니다.')"));
+console.log('PASS: R12 existing-photo metadata, manual overrides, text preservation, async save/delete, duplicate-tap and write failure');

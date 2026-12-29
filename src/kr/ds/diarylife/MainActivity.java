@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
  synchronized String loadEditorEntries()throws IOException{
   String raw=load();
   try{JSONArray rows=new JSONArray(raw);boolean changed=false;
-   for(int i=0;i<rows.length();i++){JSONObject e=rows.optJSONObject(i);if(e==null)continue;JSONArray tags=e.optJSONArray("activities");if(tags==null)continue;JSONArray keep=new JSONArray();for(int j=0;j<tags.length();j++){Object tag=tags.get(j);if("exercise".equals(tag))changed=true;else keep.put(tag);}if(keep.length()!=tags.length())e.put("activities",keep);}
+   for(int i=0;i<rows.length();i++){JSONObject e=rows.optJSONObject(i);if(e==null)continue;if(JourneyImporter.normalizeImportedText(e))changed=true;JSONArray tags=e.optJSONArray("activities");if(tags==null)continue;JSONArray keep=new JSONArray();for(int j=0;j<tags.length();j++){Object tag=tags.get(j);if("exercise".equals(tag))changed=true;else keep.put(tag);}if(keep.length()!=tags.length())e.put("activities",keep);}
    if(changed){String clean=rows.toString();atomic(db,clean.getBytes(java.nio.charset.StandardCharsets.UTF_8));NasBackup.schedule(this);return clean;}
   }catch(Exception ex){android.util.Log.w("MyDays","Activity cleanup deferred",ex);}
   return raw;
@@ -202,6 +202,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String saveFavoriteActivities(String raw){try{JSONArray arr=new JSONArray(raw);if(arr.length()>16)return "error";return getPreferences(0).edit().putString("favoriteActivities",arr.toString()).commit()?"ok":"error";}catch(Exception e){return "error";}}
   @JavascriptInterface public void openLocationPicker(String id,double lat,double lon){runOnUiThread(()->locationPicker.show(id,lat,lon));}
   @JavascriptInterface public String save(String json){try{synchronized(MainActivity.this){new JSONArray(json);atomic(db,json.getBytes(java.nio.charset.StandardCharsets.UTF_8));prune(new JSONArray(json));}NasBackup.schedule(MainActivity.this);return "ok";}catch(Exception e){return "error";}}
+  @JavascriptInterface public void editorWrite(String json,int token){new Thread(()->{String result=save(json);if(!isDestroyed())js("editorWriteResult("+token+","+"ok".equals(result)+")");},"diary-write").start();}
   @JavascriptInterface public void pick(String draftId){runOnUiThread(()->{pickingFor=draftId;if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)!=0&&(!getPreferences(0).getBoolean("mediaLocAsked",false)||shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_MEDIA_LOCATION))){getPreferences(0).edit().putBoolean("mediaLocAsked",true).apply();requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION},45);}else openPicker();});}
   @JavascriptInterface public void share(String text){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"일기 공유"));});}
   @JavascriptInterface public void exportBackup(){runOnUiThread(()->{
